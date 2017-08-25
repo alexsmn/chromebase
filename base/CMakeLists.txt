@@ -1,3 +1,6 @@
+# GMock
+ADD_SUBDIRECTORY("${deps}/gmock" "gmock-build")
+
 SET(base_sources
 	"allocator/allocator_extension.h"
 	"at_exit.cc"
@@ -553,7 +556,11 @@ ENDIF()
 
 ADD_LIBRARY(base STATIC ${base_sources})
 
-TARGET_INCLUDE_DIRECTORIES(base PUBLIC "..")
+TARGET_INCLUDE_DIRECTORIES(base PUBLIC
+  ".."
+  "${deps}/gmock/include"
+  "${deps}/gmock/gtest/include"
+)
 
 TARGET_COMPILE_DEFINITIONS(base PRIVATE -DBASE_IMPLEMENTATION)
 

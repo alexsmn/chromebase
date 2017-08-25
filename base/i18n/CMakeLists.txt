@@ -1,3 +1,5 @@
+ADD_SUBDIRECTORY("${deps}/icu" "icu-build")
+
 SET(base_i18n_sources
 	"base_i18n_export.h"
 	"base_i18n_switches.cc"
@@ -28,6 +30,7 @@ SET(base_i18n_sources
 	"string_search.h")
 
 ADD_LIBRARY(base_i18n ${base_i18n_sources})
-SET_TARGET_PROPERTIES(base_i18n PROPERTIES COMPILE_FLAGS -DBASE_I18N_IMPLEMENTATION)
+
+TARGET_COMPILE_DEFINITIONS(base_i18n PRIVATE -DBASE_I18N_IMPLEMENTATION)
 
 TARGET_LINK_LIBRARIES(base_i18n base icu)

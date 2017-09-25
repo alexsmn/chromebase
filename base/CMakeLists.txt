@@ -1,5 +1,7 @@
 # GMock
-ADD_SUBDIRECTORY("${deps}/gmock" "gmock-build")
+add_subdirectory("${deps}/googletest/googlemock" "gmock-build")
+
+target_compile_definitions(gmock_main PUBLIC "-DGTEST_LANG_CXX11=1")
 
 SET(base_sources
 	"allocator/allocator_extension.h"
@@ -558,8 +560,8 @@ ADD_LIBRARY(base STATIC ${base_sources})
 
 TARGET_INCLUDE_DIRECTORIES(base PUBLIC
   ".."
-  "${deps}/gmock/include"
-  "${deps}/gmock/gtest/include"
+  "${deps}/googletest/googlemock/include"
+  "${deps}/googletest/googletest/include"
 )
 
 TARGET_COMPILE_DEFINITIONS(base PRIVATE -DBASE_IMPLEMENTATION)

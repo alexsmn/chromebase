@@ -85,6 +85,8 @@ set(base_sources
   "files/important_file_writer.h"
   "files/memory_mapped_file.cc"
   "files/memory_mapped_file.h"
+  "files/scoped_file.cc"
+  "files/scoped_file.h"
   "files/scoped_temp_dir.cc"
   "files/scoped_temp_dir.h"
   "gtest_prod_util.h"
@@ -547,6 +549,67 @@ IF(WIN32)
     "win/wrapped_window_proc.cc"
     "win/wrapped_window_proc.h"
   )
+
+else()
+  list(APPEND base_sources
+    "rand_util_posix.cc"
+    "sys_info_linux.cc"
+    "sys_info_posix.cc"
+    "time/time_posix.cc"
+    "trace_event/heap_profiler_allocation_register_posix.cc"
+    "base_paths_posix.cc"
+    "base_paths_posix.h"
+    "debug/debugger_posix.cc"
+    "debug/stack_trace_posix.cc"
+    "files/file_descriptor_watcher_posix.cc"
+    "files/file_descriptor_watcher_posix.h"
+    "files/file_enumerator_posix.cc"
+    "files/file_path_watcher_linux.cc"
+    "files/file_util_linux.cc"
+    "files/file_util_posix.cc"
+    "files/file_posix.cc"
+    "files/memory_mapped_file_posix.cc"
+    "message_loop/message_pump_libevent.cc"
+    "message_loop/message_pump_libevent.h"
+    "memory/shared_memory_posix.cc"
+    "posix/safe_strerror.cc"
+    "posix/safe_strerror.h"
+    "native_library_posix.cc"
+    "nix/xdg_util.cc"
+    "nix/xdg_util.h"
+    "power_monitor/power_monitor_device_source_posix.cc"
+    "process/internal_linux.cc"
+    "process/internal_linux.h"
+    "process/kill_posix.cc"
+    "process/launch_posix.cc"
+    "process/memory_linux.cc"
+    "process/process_handle_linux.cc"
+    "process/process_handle_posix.cc"
+    "process/process_info_linux.cc"
+    "process/process_iterator_linux.cc"
+    "process/process_metrics_linux.cc"
+    "process/process_metrics_posix.cc"
+    "process/process_linux.cc"
+    "process/process_posix.cc"
+    "strings/string16.cc"
+    "strings/string_util_posix.h"
+    "strings/sys_string_conversions_posix.cc"
+    "sync_socket_posix.cc"
+    "synchronization/condition_variable_posix.cc"
+    "synchronization/lock_impl_posix.cc"
+    "synchronization/read_write_lock_posix.cc"
+    "synchronization/waitable_event_watcher_posix.cc"
+    "synchronization/waitable_event_posix.cc"
+    "threading/platform_thread_internal_posix.cc"
+    "threading/platform_thread_internal_posix.h"
+    "threading/platform_thread_linux.cc"
+    "threading/platform_thread_posix.cc"
+    "threading/thread_local_storage_posix.cc"
+    "threading/worker_pool_posix.cc"
+    "threading/worker_pool_posix.h"
+    "timer/hi_res_timer_manager_posix.cc"
+  )
+
 endif()
 
 add_library(base ${base_sources})
@@ -565,3 +628,9 @@ endif()
 
 add_subdirectory(i18n)
 add_subdirectory(test)
+
+if(NOT WIN32)
+  add_subdirectory(third_party/dynamic_annotations)
+  add_subdirectory(third_party/libevent)
+  target_link_libraries(base PUBLIC dynamic_annotations libevent)
+endif()

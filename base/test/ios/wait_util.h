@@ -9,9 +9,6 @@
 #include "base/time/time.h"
 
 namespace base {
-
-class MessageLoop;
-
 namespace test {
 namespace ios {
 
@@ -22,15 +19,18 @@ namespace ios {
 // until |timeout| expires. DCHECKs if |condition| is non-nil and |timeout|
 // expires before |condition| becomes true. If |timeout| is zero, a reasonable
 // default is used. Returns the time spent in the function.
+// DEPRECATED - Do not use in new code. http://crbug.com/784735
 TimeDelta TimeUntilCondition(ProceduralBlock action,
                              ConditionBlock condition,
                              bool run_message_loop,
                              TimeDelta timeout);
 
 // Same as TimeUntilCondition, but doesn't run an action.
+// DEPRECATED - Do not use in new code. http://crbug.com/784735
 void WaitUntilCondition(ConditionBlock condition,
                         bool run_message_loop,
                         TimeDelta timeout);
+// DEPRECATED - Do not use in new code. http://crbug.com/784735
 void WaitUntilCondition(ConditionBlock condition);
 
 // Lets the run loop of the current thread process other messages
@@ -42,19 +42,6 @@ void SpinRunLoopWithMaxDelay(TimeDelta max_delay);
 // within the given minimum delay. This method returns after |min_delay|
 // elapsed.
 void SpinRunLoopWithMinDelay(TimeDelta min_delay);
-
-// Deprecated.
-// TODO(fdoray): Remove this once call have been removed from ios_internal.
-TimeDelta TimeUntilCondition(ProceduralBlock action,
-                             ConditionBlock condition,
-                             MessageLoop* message_loop,
-                             TimeDelta timeout);
-
-// Deprecated.
-// TODO(fdoray): Remove this once call have been removed from ios_internal.
-void WaitUntilCondition(ConditionBlock condition,
-                        MessageLoop* message_loop,
-                        TimeDelta timeout);
 
 }  // namespace ios
 }  // namespace test

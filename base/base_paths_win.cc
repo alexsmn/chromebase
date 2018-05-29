@@ -3,6 +3,7 @@
 // found in the LICENSE file.
 
 #include <windows.h>
+#include <KnownFolders.h>
 #include <shlobj.h>
 
 #include "base/base_paths.h"
@@ -60,6 +61,7 @@ bool PathProviderWin(int key, FilePath* result) {
         break;
       }
       // Fall through to base::DIR_PROGRAM_FILES if we're on an X86 machine.
+      FALLTHROUGH;
     case base::DIR_PROGRAM_FILES:
       if (FAILED(SHGetFolderPath(NULL, CSIDL_PROGRAM_FILES, NULL,
                                  SHGFP_TYPE_CURRENT, system_buffer)))
@@ -135,14 +137,13 @@ bool PathProviderWin(int key, FilePath* result) {
       if (win::GetVersion() < win::VERSION_WIN8)
         return false;
 
-      /*base::win::ScopedCoMem<wchar_t> path_buf;
+      base::win::ScopedCoMem<wchar_t> path_buf;
       if (FAILED(SHGetKnownFolderPath(FOLDERID_ApplicationShortcuts, 0, NULL,
                                       &path_buf)))
-        return false;*
+        return false;
 
       cur = FilePath(string16(path_buf));
-      break;*/
-      return false;
+      break;
     }
     case base::DIR_USER_DESKTOP:
       if (FAILED(SHGetFolderPath(NULL, CSIDL_DESKTOPDIRECTORY, NULL,

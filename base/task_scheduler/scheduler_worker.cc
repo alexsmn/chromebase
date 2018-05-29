@@ -8,267 +8,345 @@
 
 #include <utility>
 
+#include "base/compiler_specific.h"
+#include "base/debug/alias.h"
 #include "base/logging.h"
+#include "base/task_scheduler/scheduler_worker_observer.h"
 #include "base/task_scheduler/task_tracker.h"
-#include "build/build_config.h"
+#include "base/trace_event/trace_event.h"
 
 #if defined(OS_MACOSX)
 #include "base/mac/scoped_nsautorelease_pool.h"
+#elif defined(OS_WIN)
+#include "base/win/com_init_check_hook.h"
+#include "base/win/scoped_com_initializer.h"
 #endif
 
 namespace base {
 namespace internal {
 
-class SchedulerWorker::Thread : public PlatformThread::Delegate {
- public:
-  ~Thread() override = default;
-
-  static std::unique_ptr<Thread> Create(SchedulerWorker* outer) {
-    std::unique_ptr<Thread> thread(new Thread(outer));
-    thread->Initialize();
-    if (thread->thread_handle_.is_null())
-      return nullptr;
-    return thread;
+void SchedulerWorker::Delegate::WaitForWork(WaitableEvent* wake_up_event) {
+  DCHECK(wake_up_event);
+  const TimeDelta sleep_time = GetSleepTimeout();
+  if (sleep_time.is_max()) {
+    // Calling TimedWait with TimeDelta::Max is not recommended per
+    // http://crbug.com/465948.
+    wake_up_event->Wait();
+  } else {
+    wake_up_event->TimedWait(sleep_time);
   }
+}
 
-  // PlatformThread::Delegate.
-  void ThreadMain() override {
-    // Set if this thread was detached.
-    std::unique_ptr<Thread> detached_thread;
-
-    outer_->delegate_->OnMainEntry(
-        outer_, outer_->last_detach_time_.is_null()
-                    ? TimeDelta::Max()
-                    : TimeTicks::Now() - outer_->last_detach_time_);
-
-    // A SchedulerWorker starts out waiting for work.
-    WaitForWork();
-
-    while (!outer_->task_tracker_->IsShutdownComplete() &&
-           !outer_->should_exit_for_testing_.IsSet()) {
-      DCHECK(outer_);
-
-#if defined(OS_MACOSX)
-      mac::ScopedNSAutoreleasePool autorelease_pool;
-#endif
-
-      UpdateThreadPriority(GetDesiredThreadPriority());
-
-      // Get the sequence containing the next task to execute.
-      scoped_refptr<Sequence> sequence = outer_->delegate_->GetWork(outer_);
-      if (!sequence) {
-        if (outer_->delegate_->CanDetach(outer_)) {
-          detached_thread = outer_->Detach();
-          if (detached_thread) {
-            DCHECK_EQ(detached_thread.get(), this);
-            PlatformThread::Detach(thread_handle_);
-            outer_ = nullptr;
-            break;
-          }
-        }
-        WaitForWork();
-        continue;
-      }
-
-      std::unique_ptr<Task> task = sequence->TakeTask();
-      const TaskPriority task_priority = task->traits.priority();
-      const TimeDelta task_latency = TimeTicks::Now() - task->sequenced_time;
-      if (outer_->task_tracker_->RunTask(std::move(task), sequence->token()))
-        outer_->delegate_->DidRunTaskWithPriority(task_priority, task_latency);
-
-      const bool sequence_became_empty = sequence->Pop();
-
-      // If |sequence| isn't empty immediately after the pop, re-enqueue it to
-      // maintain the invariant that a non-empty Sequence is always referenced
-      // by either a PriorityQueue or a SchedulerWorker. If it is empty
-      // and there are live references to it, it will be enqueued when a Task is
-      // added to it. Otherwise, it will be destroyed at the end of this scope.
-      if (!sequence_became_empty)
-        outer_->delegate_->ReEnqueueSequence(std::move(sequence));
-
-      // Calling WakeUp() guarantees that this SchedulerWorker will run
-      // Tasks from Sequences returned by the GetWork() method of |delegate_|
-      // until it returns nullptr. Resetting |wake_up_event_| here doesn't break
-      // this invariant and avoids a useless loop iteration before going to
-      // sleep if WakeUp() is called while this SchedulerWorker is awake.
-      wake_up_event_.Reset();
-    }
-
-    // If a wake up is pending and we successfully detached, somehow |outer_|
-    // was able to signal us which means it probably thinks we're still alive.
-    // This is bad as it will cause the WakeUp to no-op and |outer_| will be
-    // stuck forever.
-    DCHECK(!detached_thread || !IsWakeUpPending()) <<
-        "This thread was detached and woken up at the same time.";
-  }
-
-  void Join() { PlatformThread::Join(thread_handle_); }
-
-  void WakeUp() { wake_up_event_.Signal(); }
-
-  bool IsWakeUpPending() { return wake_up_event_.IsSignaled(); }
-
- private:
-  Thread(SchedulerWorker* outer)
-      : outer_(outer),
-        wake_up_event_(WaitableEvent::ResetPolicy::MANUAL,
-                       WaitableEvent::InitialState::NOT_SIGNALED),
-        current_thread_priority_(GetDesiredThreadPriority()) {
-    DCHECK(outer_);
-  }
-
-  void Initialize() {
-    constexpr size_t kDefaultStackSize = 0;
-    PlatformThread::CreateWithPriority(kDefaultStackSize, this, &thread_handle_,
-                                       current_thread_priority_);
-  }
-
-  void WaitForWork() {
-    DCHECK(outer_);
-    const TimeDelta sleep_time = outer_->delegate_->GetSleepTimeout();
-    if (sleep_time.is_max()) {
-      // Calling TimedWait with TimeDelta::Max is not recommended per
-      // http://crbug.com/465948.
-      wake_up_event_.Wait();
-    } else {
-      wake_up_event_.TimedWait(sleep_time);
-    }
-    wake_up_event_.Reset();
-  }
-
-  // Returns the priority for which the thread should be set based on the
-  // priority hint, current shutdown state, and platform capabilities.
-  ThreadPriority GetDesiredThreadPriority() {
-    DCHECK(outer_);
-
-    // All threads have a NORMAL priority when Lock doesn't handle multiple
-    // thread priorities.
-    if (!Lock::HandlesMultipleThreadPriorities())
-      return ThreadPriority::NORMAL;
-
-    // To avoid shutdown hangs, disallow a priority below NORMAL during
-    // shutdown. If thread priority cannot be increased, never allow a priority
-    // below NORMAL.
-    if (static_cast<int>(outer_->priority_hint_) <
-            static_cast<int>(ThreadPriority::NORMAL) &&
-        (outer_->task_tracker_->HasShutdownStarted() ||
-         !PlatformThread::CanIncreaseCurrentThreadPriority())) {
-      return ThreadPriority::NORMAL;
-    }
-
-    return outer_->priority_hint_;
-  }
-
-  void UpdateThreadPriority(ThreadPriority desired_thread_priority) {
-    if (desired_thread_priority == current_thread_priority_)
-      return;
-
-    PlatformThread::SetCurrentThreadPriority(desired_thread_priority);
-    current_thread_priority_ = desired_thread_priority;
-  }
-
-  PlatformThreadHandle thread_handle_;
-
-  SchedulerWorker* outer_;
-
-  // Event signaled to wake up this thread.
-  WaitableEvent wake_up_event_;
-
-  // Current priority of this thread. May be different from
-  // |outer_->priority_hint_|.
-  ThreadPriority current_thread_priority_;
-
-  DISALLOW_COPY_AND_ASSIGN(Thread);
-};
-
-std::unique_ptr<SchedulerWorker> SchedulerWorker::Create(
+SchedulerWorker::SchedulerWorker(
     ThreadPriority priority_hint,
     std::unique_ptr<Delegate> delegate,
-    TaskTracker* task_tracker,
-    InitialState initial_state) {
-  std::unique_ptr<SchedulerWorker> worker(
-      new SchedulerWorker(priority_hint, std::move(delegate), task_tracker));
-  // Creation happens before any other thread can reference this one, so no
-  // synchronization is necessary.
-  if (initial_state == SchedulerWorker::InitialState::ALIVE) {
-    worker->CreateThread();
-    if (!worker->thread_) {
-      return nullptr;
-    }
-  }
-
-  return worker;
-}
-
-SchedulerWorker::~SchedulerWorker() {
-  // It is unexpected for |thread_| to be alive and for SchedulerWorker to
-  // destroy since SchedulerWorker owns the delegate needed by |thread_|.
-  // For testing, this generally means JoinForTesting was not called.
-  DCHECK(!thread_);
-}
-
-void SchedulerWorker::WakeUp() {
-  AutoSchedulerLock auto_lock(thread_lock_);
-  if (!thread_)
-    CreateThreadAssertSynchronized();
-
-  if (thread_)
-    thread_->WakeUp();
-}
-
-void SchedulerWorker::JoinForTesting() {
-  // It's not possible to have concurrent calls to this method because a DCHECK
-  // fails when AtomicFlag::Set() calls aren't sequenced.
-  DCHECK(!should_exit_for_testing_.IsSet());
-  should_exit_for_testing_.Set();
-
-  WakeUp();
-
-  // Normally holding a lock and joining is dangerous. However, since this is
-  // only for testing, we're okay since the only scenario that could impact this
-  // is a call to Detach, which is disallowed by having the delegate always
-  // return false for the CanDetach call.
-  AutoSchedulerLock auto_lock(thread_lock_);
-  if (thread_)
-    thread_->Join();
-
-  thread_.reset();
-}
-
-bool SchedulerWorker::ThreadAliveForTesting() const {
-  AutoSchedulerLock auto_lock(thread_lock_);
-  return !!thread_;
-}
-
-SchedulerWorker::SchedulerWorker(ThreadPriority priority_hint,
-                                 std::unique_ptr<Delegate> delegate,
-                                 TaskTracker* task_tracker)
-    : priority_hint_(priority_hint),
+    TrackedRef<TaskTracker> task_tracker,
+    const SchedulerLock* predecessor_lock,
+    SchedulerBackwardCompatibility backward_compatibility)
+    : thread_lock_(predecessor_lock),
       delegate_(std::move(delegate)),
-      task_tracker_(task_tracker) {
+      task_tracker_(std::move(task_tracker)),
+      priority_hint_(priority_hint),
+      current_thread_priority_(GetDesiredThreadPriority())
+#if defined(OS_WIN) && !defined(COM_INIT_CHECK_HOOK_ENABLED)
+      ,
+      backward_compatibility_(backward_compatibility)
+#endif
+{
   DCHECK(delegate_);
   DCHECK(task_tracker_);
 }
 
-std::unique_ptr<SchedulerWorker::Thread> SchedulerWorker::Detach() {
-  DCHECK(!should_exit_for_testing_.IsSet()) << "Worker was already joined";
+bool SchedulerWorker::Start(
+    SchedulerWorkerObserver* scheduler_worker_observer) {
   AutoSchedulerLock auto_lock(thread_lock_);
-  // If a wakeup is pending, then a WakeUp() came in while we were deciding to
-  // detach. This means we can't go away anymore since we would break the
-  // guarantee that we call GetWork() after a successful wakeup.
-  if (thread_->IsWakeUpPending())
-    return nullptr;
-  last_detach_time_ = TimeTicks::Now();
-  return std::move(thread_);
+  DCHECK(thread_handle_.is_null());
+
+  if (should_exit_.IsSet())
+    return true;
+
+  DCHECK(!scheduler_worker_observer_);
+  scheduler_worker_observer_ = scheduler_worker_observer;
+
+  self_ = this;
+
+  constexpr size_t kDefaultStackSize = 0;
+  PlatformThread::CreateWithPriority(kDefaultStackSize, this, &thread_handle_,
+                                     current_thread_priority_);
+
+  if (thread_handle_.is_null()) {
+    self_ = nullptr;
+    return false;
+  }
+
+  return true;
 }
 
-void SchedulerWorker::CreateThread() {
-  thread_ = Thread::Create(this);
+void SchedulerWorker::WakeUp() {
+  // Calling WakeUp() after Cleanup() or Join() is wrong because the
+  // SchedulerWorker cannot run more tasks.
+  DCHECK(!join_called_for_testing_.IsSet());
+  DCHECK(!should_exit_.IsSet());
+  wake_up_event_.Signal();
 }
 
-void SchedulerWorker::CreateThreadAssertSynchronized() {
-  thread_lock_.AssertAcquired();
-  CreateThread();
+void SchedulerWorker::JoinForTesting() {
+  DCHECK(!join_called_for_testing_.IsSet());
+  join_called_for_testing_.Set();
+  wake_up_event_.Signal();
+
+  PlatformThreadHandle thread_handle;
+
+  {
+    AutoSchedulerLock auto_lock(thread_lock_);
+    DCHECK(!thread_handle_.is_null());
+    thread_handle = thread_handle_;
+    // Reset |thread_handle_| so it isn't joined by the destructor.
+    thread_handle_ = PlatformThreadHandle();
+  }
+
+  PlatformThread::Join(thread_handle);
+}
+
+bool SchedulerWorker::ThreadAliveForTesting() const {
+  AutoSchedulerLock auto_lock(thread_lock_);
+  return !thread_handle_.is_null();
+}
+
+SchedulerWorker::~SchedulerWorker() {
+  AutoSchedulerLock auto_lock(thread_lock_);
+
+  // If |thread_handle_| wasn't joined, detach it.
+  if (!thread_handle_.is_null()) {
+    DCHECK(!join_called_for_testing_.IsSet());
+    PlatformThread::Detach(thread_handle_);
+  }
+}
+
+void SchedulerWorker::Cleanup() {
+  DCHECK(!should_exit_.IsSet());
+  should_exit_.Set();
+  wake_up_event_.Signal();
+}
+
+bool SchedulerWorker::ShouldExit() const {
+  // The ordering of the checks is important below. This SchedulerWorker may be
+  // released and outlive |task_tracker_| in unit tests. However, when the
+  // SchedulerWorker is released, |should_exit_| will be set, so check that
+  // first.
+  return should_exit_.IsSet() || join_called_for_testing_.IsSet() ||
+         task_tracker_->IsShutdownComplete();
+}
+
+ThreadPriority SchedulerWorker::GetDesiredThreadPriority() const {
+  // All threads have a NORMAL priority when Lock doesn't handle multiple thread
+  // priorities.
+  if (!Lock::HandlesMultipleThreadPriorities())
+    return ThreadPriority::NORMAL;
+
+  // To avoid shutdown hangs, disallow a priority below NORMAL during shutdown.
+  // If thread priority cannot be increased, never allow a priority below
+  // NORMAL.
+  if (static_cast<int>(priority_hint_) <
+          static_cast<int>(ThreadPriority::NORMAL) &&
+      (task_tracker_->HasShutdownStarted() ||
+       !PlatformThread::CanIncreaseCurrentThreadPriority())) {
+    return ThreadPriority::NORMAL;
+  }
+
+  return priority_hint_;
+}
+
+void SchedulerWorker::UpdateThreadPriority(
+    ThreadPriority desired_thread_priority) {
+  if (desired_thread_priority == current_thread_priority_)
+    return;
+
+  PlatformThread::SetCurrentThreadPriority(desired_thread_priority);
+  current_thread_priority_ = desired_thread_priority;
+}
+
+void SchedulerWorker::ThreadMain() {
+  if (priority_hint_ == ThreadPriority::BACKGROUND) {
+    switch (delegate_->GetThreadLabel()) {
+      case ThreadLabel::POOLED:
+        RunBackgroundPooledWorker();
+        return;
+      case ThreadLabel::SHARED:
+        RunBackgroundSharedWorker();
+        return;
+      case ThreadLabel::DEDICATED:
+        RunBackgroundDedicatedWorker();
+        return;
+#if defined(OS_WIN)
+      case ThreadLabel::SHARED_COM:
+        RunBackgroundSharedCOMWorker();
+        return;
+      case ThreadLabel::DEDICATED_COM:
+        RunBackgroundDedicatedCOMWorker();
+        return;
+#endif  // defined(OS_WIN)
+    }
+  }
+
+  switch (delegate_->GetThreadLabel()) {
+    case ThreadLabel::POOLED:
+      RunPooledWorker();
+      return;
+    case ThreadLabel::SHARED:
+      RunSharedWorker();
+      return;
+    case ThreadLabel::DEDICATED:
+      RunDedicatedWorker();
+      return;
+#if defined(OS_WIN)
+    case ThreadLabel::SHARED_COM:
+      RunSharedCOMWorker();
+      return;
+    case ThreadLabel::DEDICATED_COM:
+      RunDedicatedCOMWorker();
+      return;
+#endif  // defined(OS_WIN)
+  }
+}
+
+NOINLINE void SchedulerWorker::RunPooledWorker() {
+  const int line_number = __LINE__;
+  RunWorker();
+  base::debug::Alias(&line_number);
+}
+
+NOINLINE void SchedulerWorker::RunBackgroundPooledWorker() {
+  const int line_number = __LINE__;
+  RunWorker();
+  base::debug::Alias(&line_number);
+}
+
+NOINLINE void SchedulerWorker::RunSharedWorker() {
+  const int line_number = __LINE__;
+  RunWorker();
+  base::debug::Alias(&line_number);
+}
+
+NOINLINE void SchedulerWorker::RunBackgroundSharedWorker() {
+  const int line_number = __LINE__;
+  RunWorker();
+  base::debug::Alias(&line_number);
+}
+
+NOINLINE void SchedulerWorker::RunDedicatedWorker() {
+  const int line_number = __LINE__;
+  RunWorker();
+  base::debug::Alias(&line_number);
+}
+
+NOINLINE void SchedulerWorker::RunBackgroundDedicatedWorker() {
+  const int line_number = __LINE__;
+  RunWorker();
+  base::debug::Alias(&line_number);
+}
+
+#if defined(OS_WIN)
+NOINLINE void SchedulerWorker::RunSharedCOMWorker() {
+  const int line_number = __LINE__;
+  RunWorker();
+  base::debug::Alias(&line_number);
+}
+
+NOINLINE void SchedulerWorker::RunBackgroundSharedCOMWorker() {
+  const int line_number = __LINE__;
+  RunWorker();
+  base::debug::Alias(&line_number);
+}
+
+NOINLINE void SchedulerWorker::RunDedicatedCOMWorker() {
+  const int line_number = __LINE__;
+  RunWorker();
+  base::debug::Alias(&line_number);
+}
+
+NOINLINE void SchedulerWorker::RunBackgroundDedicatedCOMWorker() {
+  const int line_number = __LINE__;
+  RunWorker();
+  base::debug::Alias(&line_number);
+}
+#endif  // defined(OS_WIN)
+
+void SchedulerWorker::RunWorker() {
+  DCHECK_EQ(self_, this);
+  TRACE_EVENT_BEGIN0("task_scheduler", "SchedulerWorkerThread active");
+
+  if (scheduler_worker_observer_)
+    scheduler_worker_observer_->OnSchedulerWorkerMainEntry();
+
+  delegate_->OnMainEntry(this);
+
+  // A SchedulerWorker starts out waiting for work.
+  {
+    TRACE_EVENT_END0("task_scheduler", "SchedulerWorkerThread active");
+    delegate_->WaitForWork(&wake_up_event_);
+    TRACE_EVENT_BEGIN0("task_scheduler", "SchedulerWorkerThread active");
+  }
+
+// When defined(COM_INIT_CHECK_HOOK_ENABLED), ignore
+// SchedulerBackwardCompatibility::INIT_COM_STA to find incorrect uses of
+// COM that should be running in a COM STA Task Runner.
+#if defined(OS_WIN) && !defined(COM_INIT_CHECK_HOOK_ENABLED)
+  std::unique_ptr<win::ScopedCOMInitializer> com_initializer;
+  if (backward_compatibility_ == SchedulerBackwardCompatibility::INIT_COM_STA)
+    com_initializer = std::make_unique<win::ScopedCOMInitializer>();
+#endif
+
+  while (!ShouldExit()) {
+#if defined(OS_MACOSX)
+    mac::ScopedNSAutoreleasePool autorelease_pool;
+#endif
+
+    UpdateThreadPriority(GetDesiredThreadPriority());
+
+    // Get the sequence containing the next task to execute.
+    scoped_refptr<Sequence> sequence = delegate_->GetWork(this);
+    if (!sequence) {
+      // Exit immediately if GetWork() resulted in detaching this worker.
+      if (ShouldExit())
+        break;
+
+      TRACE_EVENT_END0("task_scheduler", "SchedulerWorkerThread active");
+      delegate_->WaitForWork(&wake_up_event_);
+      TRACE_EVENT_BEGIN0("task_scheduler", "SchedulerWorkerThread active");
+      continue;
+    }
+
+    sequence =
+        task_tracker_->RunAndPopNextTask(std::move(sequence), delegate_.get());
+
+    delegate_->DidRunTask();
+
+    // Re-enqueue |sequence| if allowed by RunNextTask().
+    if (sequence)
+      delegate_->ReEnqueueSequence(std::move(sequence));
+
+    // Calling WakeUp() guarantees that this SchedulerWorker will run Tasks from
+    // Sequences returned by the GetWork() method of |delegate_| until it
+    // returns nullptr. Resetting |wake_up_event_| here doesn't break this
+    // invariant and avoids a useless loop iteration before going to sleep if
+    // WakeUp() is called while this SchedulerWorker is awake.
+    wake_up_event_.Reset();
+  }
+
+  // Important: It is unsafe to access unowned state (e.g. |task_tracker_|)
+  // after invoking OnMainExit().
+
+  delegate_->OnMainExit(this);
+
+  if (scheduler_worker_observer_)
+    scheduler_worker_observer_->OnSchedulerWorkerMainExit();
+
+  // Release the self-reference to |this|. This can result in deleting |this|
+  // and as such no more member accesses should be made after this point.
+  self_ = nullptr;
+
+  TRACE_EVENT_END0("task_scheduler", "SchedulerWorkerThread active");
 }
 
 }  // namespace internal

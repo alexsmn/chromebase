@@ -1883,7 +1883,7 @@ gethex( CONST char **sp, U *rvp, int rounding, int sign)
 		switch(*++s) {
 		  case '-':
 			esign = 1;
-			/* no break */
+			FALLTHROUGH;
 		  case '+':
 			s++;
 		  }
@@ -2553,11 +2553,11 @@ strtod
 	for(s = s00;;s++) switch(*s) {
 		case '-':
 			sign = 1;
-			/* no break */
+			FALLTHROUGH;
 		case '+':
 			if (*++s)
 				goto break2;
-			/* no break */
+			FALLTHROUGH;
 		case 0:
 			goto ret0;
 		case '\t':
@@ -2665,6 +2665,7 @@ strtod
 		switch(c = *++s) {
 			case '-':
 				esign = 1;
+				FALLTHROUGH;
 			case '+':
 				c = *++s;
 			}
@@ -2676,7 +2677,7 @@ strtod
 				s1 = s;
 				while((c = *++s) >= '0' && c <= '9') {
 					if (L < (INT_MAX - 10) / 10) {
-						L = 10*L + c - '0';
+						L = 10*L + (c - '0');
 					}
 				}
 				if (s - s1 > 8 || L > 19999)
@@ -3923,7 +3924,7 @@ dtoa
 			break;
 		case 2:
 			leftright = 0;
-			/* no break */
+			FALLTHROUGH;
 		case 4:
 			if (ndigits <= 0)
 				ndigits = 1;
@@ -3931,7 +3932,7 @@ dtoa
 			break;
 		case 3:
 			leftright = 0;
-			/* no break */
+			FALLTHROUGH;
 		case 5:
 			i = ndigits + k + 1;
 			ilim = i;

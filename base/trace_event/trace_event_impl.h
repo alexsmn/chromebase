@@ -9,7 +9,6 @@
 #include <stdint.h>
 
 #include <memory>
-#include <stack>
 #include <string>
 #include <vector>
 
@@ -28,10 +27,6 @@
 #include "build/build_config.h"
 
 namespace base {
-
-class WaitableEvent;
-class MessageLoop;
-
 namespace trace_event {
 
 typedef base::Callback<bool(const char* arg_name)> ArgumentNameFilterPredicate;
@@ -45,8 +40,8 @@ typedef base::Callback<bool(const char* category_group_name,
 // class must implement this interface.
 class BASE_EXPORT ConvertableToTraceFormat {
  public:
-  ConvertableToTraceFormat() {}
-  virtual ~ConvertableToTraceFormat() {}
+  ConvertableToTraceFormat() = default;
+  virtual ~ConvertableToTraceFormat() = default;
 
   // Append the class info to the provided |out| string. The appended
   // data must be a valid JSON object. Strings must be properly quoted, and
@@ -103,7 +98,7 @@ class BASE_EXPORT TraceEvent {
                   unsigned long long id,
                   unsigned long long bind_id,
                   int num_args,
-                  const char** arg_names,
+                  const char* const* arg_names,
                   const unsigned char* arg_types,
                   const unsigned long long* arg_values,
                   std::unique_ptr<ConvertableToTraceFormat>* convertable_values,
@@ -134,7 +129,7 @@ class BASE_EXPORT TraceEvent {
   const char* scope() const { return scope_; }
   unsigned long long id() const { return id_; }
   unsigned int flags() const { return flags_; }
-
+  unsigned long long bind_id() const { return bind_id_; }
   // Exposed for unittesting:
 
   const std::string* parameter_copy_storage() const {
@@ -146,6 +141,10 @@ class BASE_EXPORT TraceEvent {
   }
 
   const char* name() const { return name_; }
+
+  unsigned char arg_type(size_t index) const { return arg_types_[index]; }
+  const char* arg_name(size_t index) const { return arg_names_[index]; }
+  const TraceValue& arg_value(size_t index) const { return arg_values_[index]; }
 
 #if defined(OS_ANDROID)
   void SendToATrace();

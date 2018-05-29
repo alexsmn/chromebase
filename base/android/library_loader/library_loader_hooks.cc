@@ -4,13 +4,16 @@
 
 #include "base/android/library_loader/library_loader_hooks.h"
 
-#include "base/android/command_line_android.h"
 #include "base/android/jni_string.h"
+#include "base/android/library_loader/anchor_functions_buildflags.h"
 #include "base/android/library_loader/library_load_from_apk_status_codes.h"
 #include "base/android/library_loader/library_prefetcher.h"
 #include "base/at_exit.h"
+#include "base/base_switches.h"
+#include "base/command_line.h"
 #include "base/metrics/histogram.h"
-#include "base/metrics/sparse_histogram.h"
+#include "base/metrics/histogram_functions.h"
+#include "base/metrics/histogram_macros.h"
 #include "jni/LibraryLoader_jni.h"
 
 namespace base {
@@ -21,6 +24,7 @@ namespace {
 base::AtExitManager* g_at_exit_manager = NULL;
 const char* g_library_version_number = "";
 LibraryLoadedHook* g_registration_callback = NULL;
+NativeInitializationHook* g_native_initialization_hook = NULL;
 
 enum RendererHistogramCode {
   // Renderer load at fixed address success, fail, or not attempted.
@@ -77,15 +81,21 @@ void RecordChromiumAndroidLinkerRendererHistogram() {
 
 void RecordLibraryPreloaderRendereHistogram() {
   if (g_library_preloader_renderer_histogram_code_registered) {
-    UMA_HISTOGRAM_SPARSE_SLOWLY(
-        "Android.NativeLibraryPreloader.Result.Renderer",
-        g_library_preloader_renderer_histogram_code);
+    UmaHistogramSparse("Android.NativeLibraryPreloader.Result.Renderer",
+                       g_library_preloader_renderer_histogram_code);
   }
 }
 
-} // namespace
+#if BUILDFLAG(SUPPORTS_CODE_ORDERING)
+bool ShouldDoOrderfileMemoryOptimization() {
+  return CommandLine::ForCurrentProcess()->HasSwitch(
+      switches::kOrderfileMemoryOptimization);
+}
+#endif
 
-static void RegisterChromiumAndroidLinkerRendererHistogram(
+}  // namespace
+
+static void JNI_LibraryLoader_RegisterChromiumAndroidLinkerRendererHistogram(
     JNIEnv* env,
     const JavaParamRef<jobject>& jcaller,
     jboolean requested_shared_relro,
@@ -102,7 +112,7 @@ static void RegisterChromiumAndroidLinkerRendererHistogram(
   g_renderer_library_load_time_ms = library_load_time_ms;
 }
 
-static void RecordChromiumAndroidLinkerBrowserHistogram(
+static void JNI_LibraryLoader_RecordChromiumAndroidLinkerBrowserHistogram(
     JNIEnv* env,
     const JavaParamRef<jobject>& jcaller,
     jboolean is_using_browser_shared_relros,
@@ -123,30 +133,34 @@ static void RecordChromiumAndroidLinkerBrowserHistogram(
                             MAX_BROWSER_HISTOGRAM_CODE);
 
   // Record the device support for loading a library directly from the APK file.
-  UMA_HISTOGRAM_ENUMERATION("ChromiumAndroidLinker.LibraryLoadFromApkStatus",
-                            library_load_from_apk_status,
-                            LIBRARY_LOAD_FROM_APK_STATUS_CODES_MAX);
+  UMA_HISTOGRAM_ENUMERATION(
+      "ChromiumAndroidLinker.LibraryLoadFromApkStatus",
+      static_cast<LibraryLoadFromApkStatusCodes>(library_load_from_apk_status),
+      LIBRARY_LOAD_FROM_APK_STATUS_CODES_MAX);
 
   // Record how long it took to load the shared libraries.
   UMA_HISTOGRAM_TIMES("ChromiumAndroidLinker.BrowserLoadTime",
                       base::TimeDelta::FromMilliseconds(library_load_time_ms));
 }
 
-static void RecordLibraryPreloaderBrowserHistogram(
+static void JNI_LibraryLoader_RecordLibraryPreloaderBrowserHistogram(
     JNIEnv* env,
     const JavaParamRef<jobject>& jcaller,
     jint status) {
-  UMA_HISTOGRAM_SPARSE_SLOWLY(
-      "Android.NativeLibraryPreloader.Result.Browser",
-      status);
+  UmaHistogramSparse("Android.NativeLibraryPreloader.Result.Browser", status);
 }
 
-static void RegisterLibraryPreloaderRendererHistogram(
+static void JNI_LibraryLoader_RegisterLibraryPreloaderRendererHistogram(
     JNIEnv* env,
     const JavaParamRef<jobject>& jcaller,
     jint status) {
   g_library_preloader_renderer_histogram_code = status;
   g_library_preloader_renderer_histogram_code_registered = true;
+}
+
+void SetNativeInitializationHook(
+    NativeInitializationHook native_initialization_hook) {
+  g_native_initialization_hook = native_initialization_hook;
 }
 
 void RecordLibraryLoaderRendererHistograms() {
@@ -158,19 +172,23 @@ void SetLibraryLoadedHook(LibraryLoadedHook* func) {
   g_registration_callback = func;
 }
 
-static void InitCommandLine(
+static jboolean JNI_LibraryLoader_LibraryLoaded(
     JNIEnv* env,
     const JavaParamRef<jobject>& jcaller,
-    const JavaParamRef<jobjectArray>& init_command_line) {
-  InitNativeCommandLineFromJavaArray(env, init_command_line);
-}
-
-static jboolean LibraryLoaded(JNIEnv* env,
-                              const JavaParamRef<jobject>& jcaller) {
-  if (g_registration_callback == NULL) {
-    return true;
+    jint library_process_type) {
+#if BUILDFLAG(SUPPORTS_CODE_ORDERING)
+  if (ShouldDoOrderfileMemoryOptimization()) {
+    NativeLibraryPrefetcher::MadviseForOrderfile();
   }
-  return g_registration_callback(env, NULL);
+#endif
+
+  if (g_native_initialization_hook &&
+      !g_native_initialization_hook(
+          static_cast<LibraryProcessType>(library_process_type)))
+    return false;
+  if (g_registration_callback && !g_registration_callback(env, nullptr))
+    return false;
+  return true;
 }
 
 void LibraryLoaderExitHook() {
@@ -180,35 +198,48 @@ void LibraryLoaderExitHook() {
   }
 }
 
-static jboolean ForkAndPrefetchNativeLibrary(
+static void JNI_LibraryLoader_ForkAndPrefetchNativeLibrary(
     JNIEnv* env,
     const JavaParamRef<jclass>& clazz) {
-  return NativeLibraryPrefetcher::ForkAndPrefetchNativeLibrary();
+#if BUILDFLAG(SUPPORTS_CODE_ORDERING)
+  if (!ShouldDoOrderfileMemoryOptimization() ||
+      CommandLine::ForCurrentProcess()->HasSwitch(
+          switches::kForceNativePrefetch)) {
+    NativeLibraryPrefetcher::ForkAndPrefetchNativeLibrary(
+        CommandLine::ForCurrentProcess()->HasSwitch(
+            switches::kNativePrefetchOrderedOnly));
+  }
+#endif
 }
 
-static jint PercentageOfResidentNativeLibraryCode(
+static jint JNI_LibraryLoader_PercentageOfResidentNativeLibraryCode(
     JNIEnv* env,
     const JavaParamRef<jclass>& clazz) {
+#if BUILDFLAG(SUPPORTS_CODE_ORDERING)
   return NativeLibraryPrefetcher::PercentageOfResidentNativeLibraryCode();
+#else
+  return -1;
+#endif
 }
 
-bool RegisterLibraryLoaderEntryHook(JNIEnv* env) {
-  return RegisterNativesImpl(env);
+static void JNI_LibraryLoader_PeriodicallyCollectResidency(
+    JNIEnv* env,
+    const JavaParamRef<jclass>& clazz) {
+#if BUILDFLAG(SUPPORTS_CODE_ORDERING)
+  NativeLibraryPrefetcher::PeriodicallyCollectResidency();
+#else
+  LOG(WARNING) << "Collecting residency is not supported.";
+#endif
 }
 
 void SetVersionNumber(const char* version_number) {
   g_library_version_number = strdup(version_number);
 }
 
-ScopedJavaLocalRef<jstring> GetVersionNumber(
+ScopedJavaLocalRef<jstring> JNI_LibraryLoader_GetVersionNumber(
     JNIEnv* env,
     const JavaParamRef<jobject>& jcaller) {
   return ConvertUTF8ToJavaString(env, g_library_version_number);
-}
-
-LibraryProcessType GetLibraryProcessType(JNIEnv* env) {
-  return static_cast<LibraryProcessType>(
-      Java_LibraryLoader_getLibraryProcessType(env));
 }
 
 void InitAtExitManager() {

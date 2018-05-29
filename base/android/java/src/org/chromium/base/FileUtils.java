@@ -5,6 +5,7 @@
 package org.chromium.base;
 
 import android.content.Context;
+import android.net.Uri;
 
 import java.io.BufferedOutputStream;
 import java.io.File;
@@ -13,6 +14,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Helper methods for dealing with Files.
@@ -24,7 +26,7 @@ public class FileUtils {
      * Delete the given File and (if it's a directory) everything within it.
      */
     public static void recursivelyDeleteFile(File currentFile) {
-        assert !ThreadUtils.runningOnUiThread();
+        ThreadUtils.assertOnBackgroundThread();
         if (currentFile.isDirectory()) {
             File[] files = currentFile.listFiles();
             if (files != null) {
@@ -42,7 +44,7 @@ public class FileUtils {
      * @param files The files to delete.
      */
     public static void batchDeleteFiles(List<File> files) {
-        assert !ThreadUtils.runningOnUiThread();
+        ThreadUtils.assertOnBackgroundThread();
 
         for (File file : files) {
             if (file.exists()) recursivelyDeleteFile(file);
@@ -85,5 +87,39 @@ public class FileUtils {
             }
         }
         return false;
+    }
+
+    /**
+     * Returns a URI that points at the file.
+     * @param file File to get a URI for.
+     * @return URI that points at that file, either as a content:// URI or a file:// URI.
+     */
+    public static Uri getUriForFile(File file) {
+        // TODO(crbug/709584): Uncomment this when http://crbug.com/709584 has been fixed.
+        // assert !ThreadUtils.runningOnUiThread();
+        Uri uri = null;
+
+        try {
+            // Try to obtain a content:// URI, which is preferred to a file:// URI so that
+            // receiving apps don't attempt to determine the file's mime type (which often fails).
+            uri = ContentUriUtils.getContentUriFromFile(file);
+        } catch (IllegalArgumentException e) {
+            Log.e(TAG, "Could not create content uri: " + e);
+        }
+
+        if (uri == null) uri = Uri.fromFile(file);
+
+        return uri;
+    }
+
+    /**
+     * Returns the file extension, or an empty string if none.
+     * @param file Name of the file, with or without the full path.
+     * @return empty string if no extension, extension otherwise.
+     */
+    public static String getExtension(String file) {
+        int index = file.lastIndexOf('.');
+        if (index == -1) return "";
+        return file.substring(index + 1).toLowerCase(Locale.US);
     }
 }

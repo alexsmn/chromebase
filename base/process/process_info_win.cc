@@ -5,14 +5,25 @@
 #include "base/process/process_info.h"
 
 #include <windows.h>
-
 #include <memory>
 
+#include "base/logging.h"
+#include "base/memory/ptr_util.h"
 #include "base/time/time.h"
 #include "base/win/scoped_handle.h"
-#include "base/win/windows_version.h"
 
 namespace base {
+
+namespace {
+
+HANDLE GetCurrentProcessToken() {
+  HANDLE process_token;
+  OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &process_token);
+  DCHECK(process_token != NULL && process_token != INVALID_HANDLE_VALUE);
+  return process_token;
+}
+
+}  // namespace
 
 // static
 const Time CurrentProcessInfo::CreationTime() {
@@ -28,15 +39,7 @@ const Time CurrentProcessInfo::CreationTime() {
 }
 
 IntegrityLevel GetCurrentProcessIntegrityLevel() {
-  if (win::GetVersion() < base::win::VERSION_VISTA)
-    return INTEGRITY_UNKNOWN;
-
-  HANDLE process_token;
-  if (!::OpenProcessToken(::GetCurrentProcess(),
-                          TOKEN_QUERY | TOKEN_QUERY_SOURCE, &process_token)) {
-    return INTEGRITY_UNKNOWN;
-  }
-  win::ScopedHandle scoped_process_token(process_token);
+  HANDLE process_token(GetCurrentProcessToken());
 
   DWORD token_info_length = 0;
   if (::GetTokenInformation(process_token, TokenIntegrityLevel, nullptr, 0,
@@ -45,15 +48,9 @@ IntegrityLevel GetCurrentProcessIntegrityLevel() {
     return INTEGRITY_UNKNOWN;
   }
 
-  std::unique_ptr<char[]> token_label_bytes(new char[token_info_length]);
-  if (!token_label_bytes.get())
-    return INTEGRITY_UNKNOWN;
-
+  auto token_label_bytes = std::make_unique<char[]>(token_info_length);
   TOKEN_MANDATORY_LABEL* token_label =
       reinterpret_cast<TOKEN_MANDATORY_LABEL*>(token_label_bytes.get());
-  if (!token_label)
-    return INTEGRITY_UNKNOWN;
-
   if (!::GetTokenInformation(process_token, TokenIntegrityLevel, token_label,
                              token_info_length, &token_info_length)) {
     return INTEGRITY_UNKNOWN;
@@ -77,6 +74,21 @@ IntegrityLevel GetCurrentProcessIntegrityLevel() {
 
   NOTREACHED();
   return INTEGRITY_UNKNOWN;
+}
+
+bool IsCurrentProcessElevated() {
+  HANDLE process_token(GetCurrentProcessToken());
+
+  // Unlike TOKEN_ELEVATION_TYPE which returns TokenElevationTypeDefault when
+  // UAC is turned off, TOKEN_ELEVATION returns whether the process is elevated.
+  DWORD size;
+  TOKEN_ELEVATION elevation;
+  if (!GetTokenInformation(process_token, TokenElevation, &elevation,
+                           sizeof(elevation), &size)) {
+    PLOG(ERROR) << "GetTokenInformation() failed";
+    return false;
+  }
+  return !!elevation.TokenIsElevated;
 }
 
 }  // namespace base

@@ -18,9 +18,9 @@ namespace internal {
 // call.
 class PriorityQueue::SequenceAndSortKey {
  public:
-  SequenceAndSortKey(scoped_refptr<Sequence>&& sequence,
+  SequenceAndSortKey(scoped_refptr<Sequence> sequence,
                      const SequenceSortKey& sort_key)
-      : sequence_(sequence), sort_key_(sort_key) {
+      : sequence_(std::move(sequence)), sort_key_(sort_key) {
     DCHECK(sequence_);
   }
 
@@ -44,9 +44,10 @@ class PriorityQueue::SequenceAndSortKey {
   bool operator<(const SequenceAndSortKey& other) const {
     return sort_key_ < other.sort_key_;
   }
-  bool operator>(const SequenceAndSortKey& other) const {
-    return other < *this;
-  }
+  // Style-guide dictates to define operator> when defining operator< but it's
+  // unused in this case and this isn't a public API. Explicitly delete it so
+  // any errors point here if that ever changes.
+  bool operator>(const SequenceAndSortKey& other) const = delete;
 
   const SequenceSortKey& sort_key() const { return sort_key_; }
 
@@ -93,12 +94,11 @@ bool PriorityQueue::Transaction::IsEmpty() const {
   return outer_queue_->container_.empty();
 }
 
-PriorityQueue::PriorityQueue() = default;
-
-PriorityQueue::PriorityQueue(const PriorityQueue* predecessor_priority_queue)
-    : container_lock_(&predecessor_priority_queue->container_lock_) {
-  DCHECK(predecessor_priority_queue);
+size_t PriorityQueue::Transaction::Size() const {
+  return outer_queue_->container_.size();
 }
+
+PriorityQueue::PriorityQueue() = default;
 
 PriorityQueue::~PriorityQueue() = default;
 

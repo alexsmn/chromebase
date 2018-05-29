@@ -6,19 +6,23 @@
 
 #include <stddef.h>
 
+#include <memory>
 #include <utility>
 
 #include "base/base64.h"
 #include "base/command_line.h"
+#include "base/files/file.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/format_macros.h"
-#include "base/json/json_file_value_serializer.h"
+#include "base/json/json_writer.h"
 #include "base/json/string_escape.h"
 #include "base/logging.h"
 #include "base/strings/string_util.h"
 #include "base/strings/stringprintf.h"
+#include "base/test/gtest_util.h"
 #include "base/test/launcher/test_launcher.h"
+#include "base/time/time.h"
 #include "base/values.h"
 
 namespace base {
@@ -29,18 +33,12 @@ namespace {
 const FilePath::CharType kDefaultOutputFile[] = FILE_PATH_LITERAL(
     "test_detail.xml");
 
-std::string TestNameWithoutDisabledPrefix(const std::string& test_name) {
-  std::string test_name_no_disabled(test_name);
-  ReplaceSubstringsAfterOffset(&test_name_no_disabled, 0, "DISABLED_", "");
-  return test_name_no_disabled;
-}
-
 // Converts the given epoch time in milliseconds to a date string in the ISO
 // 8601 format, without the timezone information.
 // TODO(xyzzyz): Find a good place in Chromium to put it and refactor all uses
 // to point to it.
-std::string FormatTimeAsIso8601(base::Time time) {
-  base::Time::Exploded exploded;
+std::string FormatTimeAsIso8601(Time time) {
+  Time::Exploded exploded;
   time.UTCExplode(&exploded);
   return StringPrintf("%04d-%02d-%02dT%02d:%02d:%02d",
                       exploded.year,
@@ -83,13 +81,12 @@ struct TestSuiteResultsAggregator {
   int disabled;
   int errors;
 
-  base::TimeDelta elapsed_time;
+  TimeDelta elapsed_time;
 };
 
 }  // namespace
 
-TestResultsTracker::TestResultsTracker() : iteration_(-1), out_(NULL) {
-}
+TestResultsTracker::TestResultsTracker() : iteration_(-1), out_(nullptr) {}
 
 TestResultsTracker::~TestResultsTracker() {
   DCHECK(thread_checker_.CalledOnValidThread());
@@ -111,14 +108,13 @@ TestResultsTracker::~TestResultsTracker() {
   }
 
   fprintf(out_, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-  fprintf(out_, "<testsuites name=\"AllTests\" tests=\"%d\" failures=\"%d\""
+  fprintf(out_,
+          "<testsuites name=\"AllTests\" tests=\"%d\" failures=\"%d\""
           " disabled=\"%d\" errors=\"%d\" time=\"%.3f\" timestamp=\"%s\">\n",
-          all_tests_aggregator.tests,
-          all_tests_aggregator.failures,
-          all_tests_aggregator.disabled,
-          all_tests_aggregator.errors,
+          all_tests_aggregator.tests, all_tests_aggregator.failures,
+          all_tests_aggregator.disabled, all_tests_aggregator.errors,
           all_tests_aggregator.elapsed_time.InSecondsF(),
-          FormatTimeAsIso8601(base::Time::Now()).c_str());
+          FormatTimeAsIso8601(Time::Now()).c_str());
 
   for (const TestCaseMap::value_type& i : test_case_map) {
     const std::string testsuite_name = i.first;
@@ -128,14 +124,14 @@ TestResultsTracker::~TestResultsTracker() {
     for (const TestResult& result : results) {
       aggregator.Add(result);
     }
-    fprintf(out_, "  <testsuite name=\"%s\" tests=\"%d\" "
+    fprintf(out_,
+            "  <testsuite name=\"%s\" tests=\"%d\" "
             "failures=\"%d\" disabled=\"%d\" errors=\"%d\" time=\"%.3f\" "
             "timestamp=\"%s\">\n",
-            testsuite_name.c_str(),
-            aggregator.tests, aggregator.failures,
+            testsuite_name.c_str(), aggregator.tests, aggregator.failures,
             aggregator.disabled, aggregator.errors,
             aggregator.elapsed_time.InSecondsF(),
-            FormatTimeAsIso8601(base::Time::Now()).c_str());
+            FormatTimeAsIso8601(Time::Now()).c_str());
 
     for (const TestResult& result : results) {
       fprintf(out_, "    <testcase name=\"%s\" status=\"run\" time=\"%.3f\""
@@ -194,7 +190,7 @@ bool TestResultsTracker::Init(const CommandLine& command_line) {
     LOG(WARNING) << "The output directory does not exist. "
                  << "Creating the directory: " << dir_name.value();
     // Create the directory if necessary (because the gtest does the same).
-    if (!base::CreateDirectory(dir_name)) {
+    if (!CreateDirectory(dir_name)) {
       LOG(ERROR) << "Failed to created directory " << dir_name.value();
       return false;
     }
@@ -217,13 +213,10 @@ void TestResultsTracker::OnTestIterationStarting() {
   per_iteration_data_.push_back(PerIterationData());
 }
 
-void TestResultsTracker::AddTest(
-    const std::string& test_name, const std::string& file, int line) {
+void TestResultsTracker::AddTest(const std::string& test_name) {
   // Record disabled test names without DISABLED_ prefix so that they are easy
   // to compare with regular test names, e.g. before or after disabling.
   all_tests_.insert(TestNameWithoutDisabledPrefix(test_name));
-
-  test_locations_.insert(std::make_pair(test_name, CodeLocation(file, line)));
 }
 
 void TestResultsTracker::AddDisabledTest(const std::string& test_name) {
@@ -232,11 +225,20 @@ void TestResultsTracker::AddDisabledTest(const std::string& test_name) {
   disabled_tests_.insert(TestNameWithoutDisabledPrefix(test_name));
 }
 
+void TestResultsTracker::AddTestLocation(const std::string& test_name,
+                                         const std::string& file,
+                                         int line) {
+  test_locations_.insert(std::make_pair(test_name, CodeLocation(file, line)));
+}
+
 void TestResultsTracker::AddTestResult(const TestResult& result) {
   DCHECK(thread_checker_.CalledOnValidThread());
 
+  // Record disabled test names without DISABLED_ prefix so that they are easy
+  // to compare with regular test names, e.g. before or after disabling.
   per_iteration_data_[iteration_].results[
-      result.full_name].test_results.push_back(result);
+      TestNameWithoutDisabledPrefix(result.full_name)].test_results.push_back(
+          result);
 }
 
 void TestResultsTracker::PrintSummaryOfCurrentIteration() const {
@@ -374,6 +376,46 @@ bool TestResultsTracker::SaveSummaryAsJSON(
         Base64Encode(test_result.output_snippet, &base64_output_snippet);
         test_result_value->SetString("output_snippet_base64",
                                      base64_output_snippet);
+
+        std::unique_ptr<ListValue> test_result_parts(new ListValue);
+        for (const TestResultPart& result_part :
+             test_result.test_result_parts) {
+          std::unique_ptr<DictionaryValue> result_part_value(
+              new DictionaryValue);
+          result_part_value->SetString("type", result_part.TypeAsString());
+          result_part_value->SetString("file", result_part.file_name);
+          result_part_value->SetInteger("line", result_part.line_number);
+
+          bool lossless_summary = IsStringUTF8(result_part.summary);
+          if (lossless_summary) {
+            result_part_value->SetString("summary", result_part.summary);
+          } else {
+            result_part_value->SetString(
+                "summary", "<non-UTF-8 snippet, see summary_base64>");
+          }
+          result_part_value->SetBoolean("lossless_summary", lossless_summary);
+
+          std::string encoded_summary;
+          Base64Encode(result_part.summary, &encoded_summary);
+          result_part_value->SetString("summary_base64", encoded_summary);
+
+          bool lossless_message = IsStringUTF8(result_part.message);
+          if (lossless_message) {
+            result_part_value->SetString("message", result_part.message);
+          } else {
+            result_part_value->SetString(
+                "message", "<non-UTF-8 snippet, see message_base64>");
+          }
+          result_part_value->SetBoolean("lossless_message", lossless_message);
+
+          std::string encoded_message;
+          Base64Encode(result_part.message, &encoded_message);
+          result_part_value->SetString("message_base64", encoded_message);
+
+          test_result_parts->Append(std::move(result_part_value));
+        }
+        test_result_value->Set("result_parts", std::move(test_result_parts));
+
         test_results->Append(std::move(test_result_value));
       }
 
@@ -384,8 +426,49 @@ bool TestResultsTracker::SaveSummaryAsJSON(
   }
   summary_root->Set("per_iteration_data", std::move(per_iteration_data));
 
-  JSONFileValueSerializer serializer(path);
-  return serializer.Serialize(*summary_root);
+  std::unique_ptr<DictionaryValue> test_locations(new DictionaryValue);
+  for (const auto& item : test_locations_) {
+    std::string test_name = item.first;
+    CodeLocation location = item.second;
+    std::unique_ptr<DictionaryValue> location_value(new DictionaryValue);
+    location_value->SetString("file", location.file);
+    location_value->SetInteger("line", location.line);
+    test_locations->SetWithoutPathExpansion(test_name,
+                                            std::move(location_value));
+  }
+  summary_root->Set("test_locations", std::move(test_locations));
+
+  std::string json;
+  if (!JSONWriter::Write(*summary_root, &json))
+    return false;
+
+  File output(path, File::FLAG_CREATE_ALWAYS | File::FLAG_WRITE);
+  if (!output.IsValid())
+    return false;
+
+  int json_size = static_cast<int>(json.size());
+  if (output.WriteAtCurrentPos(json.data(), json_size) != json_size) {
+    return false;
+  }
+
+  // File::Flush() will call fsync(). This is important on Fuchsia to ensure
+  // that the file is written to the disk - the system running under qemu will
+  // shutdown shortly after the test completes. On Fuchsia fsync() times out
+  // after 15 seconds. Apparently this may not be enough in some cases,
+  // particularly when running net_unittests on buildbots, see
+  // https://crbug.com/796318. Try calling fsync() more than once to workaround
+  // this issue.
+  //
+  // TODO(sergeyu): Figure out a better solution.
+  int flush_attempts_left = 4;
+  while (flush_attempts_left-- > 0) {
+    if (output.Flush())
+      return true;
+    LOG(ERROR) << "fsync() failed when saving test output summary. "
+               << ((flush_attempts_left > 0) ? "Retrying." : " Giving up.");
+  }
+
+  return false;
 }
 
 TestResultsTracker::TestStatusMap
@@ -430,33 +513,29 @@ void TestResultsTracker::PrintTests(InputIterator first,
           count,
           count != 1 ? "s" : "",
           description.c_str());
-  for (InputIterator i = first; i != last; ++i) {
-    fprintf(stdout,
-            "    %s (%s:%d)\n",
-            (*i).c_str(),
-            test_locations_.at(*i).file.c_str(),
-            test_locations_.at(*i).line);
+  for (InputIterator it = first; it != last; ++it) {
+    const std::string& test_name = *it;
+    const auto location_it = test_locations_.find(test_name);
+    DCHECK(location_it != test_locations_.end()) << test_name;
+    const CodeLocation& location = location_it->second;
+    fprintf(stdout, "    %s (%s:%d)\n", test_name.c_str(),
+            location.file.c_str(), location.line);
   }
   fflush(stdout);
 }
 
-
-TestResultsTracker::AggregateTestResult::AggregateTestResult() {
-}
+TestResultsTracker::AggregateTestResult::AggregateTestResult() = default;
 
 TestResultsTracker::AggregateTestResult::AggregateTestResult(
     const AggregateTestResult& other) = default;
 
-TestResultsTracker::AggregateTestResult::~AggregateTestResult() {
-}
+TestResultsTracker::AggregateTestResult::~AggregateTestResult() = default;
 
-TestResultsTracker::PerIterationData::PerIterationData() {
-}
+TestResultsTracker::PerIterationData::PerIterationData() = default;
 
 TestResultsTracker::PerIterationData::PerIterationData(
     const PerIterationData& other) = default;
 
-TestResultsTracker::PerIterationData::~PerIterationData() {
-}
+TestResultsTracker::PerIterationData::~PerIterationData() = default;
 
 }  // namespace base

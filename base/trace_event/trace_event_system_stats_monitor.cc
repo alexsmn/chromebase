@@ -27,8 +27,8 @@ namespace {
 // Holds profiled system stats until the tracing system needs to serialize it.
 class SystemStatsHolder : public base::trace_event::ConvertableToTraceFormat {
  public:
-  SystemStatsHolder() { }
-  ~SystemStatsHolder() override {}
+  SystemStatsHolder() = default;
+  ~SystemStatsHolder() override = default;
 
   // Fills system_metrics_ with profiled system memory and disk stats.
   // Uses the previous stats to compute rates if this is not the first profile.
@@ -79,16 +79,14 @@ void TraceEventSystemStatsMonitor::OnTraceLogEnabled() {
   if (!enabled)
     return;
   task_runner_->PostTask(
-      FROM_HERE,
-      base::Bind(&TraceEventSystemStatsMonitor::StartProfiling,
-                 weak_factory_.GetWeakPtr()));
+      FROM_HERE, base::BindOnce(&TraceEventSystemStatsMonitor::StartProfiling,
+                                weak_factory_.GetWeakPtr()));
 }
 
 void TraceEventSystemStatsMonitor::OnTraceLogDisabled() {
   task_runner_->PostTask(
-      FROM_HERE,
-      base::Bind(&TraceEventSystemStatsMonitor::StopProfiling,
-                 weak_factory_.GetWeakPtr()));
+      FROM_HERE, base::BindOnce(&TraceEventSystemStatsMonitor::StopProfiling,
+                                weak_factory_.GetWeakPtr()));
 }
 
 void TraceEventSystemStatsMonitor::StartProfiling() {

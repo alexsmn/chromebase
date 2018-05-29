@@ -4,10 +4,17 @@
 
 #include "base/process/memory.h"
 
+#include <windows.h>  // Must be in front of other Windows header files.
+
 #include <new.h>
 #include <psapi.h>
 #include <stddef.h>
-#include <windows.h>
+
+#if defined(__clang__)
+// This global constructor is trivial and non-racy (per being const).
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wglobal-constructors"
+#endif
 
 // malloc_unchecked is required to implement UncheckedMalloc properly.
 // It's provided by allocator_shim_win.cc but since that's not always present,
@@ -15,6 +22,10 @@
 typedef void* (*MallocFn)(size_t);
 extern "C" void* (*const malloc_unchecked)(size_t);
 extern "C" void* (*const malloc_default)(size_t) = &malloc;
+
+#if defined(__clang__)
+#pragma clang diagnostic pop  // -Wglobal-constructors
+#endif
 
 #if defined(_M_IX86)
 #pragma comment(linker, "/alternatename:_malloc_unchecked=_malloc_default")
@@ -35,8 +46,11 @@ NOINLINE int OnNoMemory(size_t size) {
   // Kill the process. This is important for security since most of code
   // does not check the result of memory allocation.
   // https://msdn.microsoft.com/en-us/library/het71c37.aspx
-  ::RaiseException(win::kOomExceptionCode, EXCEPTION_NONCONTINUABLE, 0,
-                   nullptr);
+  // Pass the size of the failed request in an exception argument.
+  ULONG_PTR exception_args[] = {size};
+  ::RaiseException(win::kOomExceptionCode, EXCEPTION_NONCONTINUABLE,
+                   arraysize(exception_args), exception_args);
+
   // Safety check, make sure process exits here.
   _exit(win::kOomExceptionCode);
   return 0;

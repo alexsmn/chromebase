@@ -8,6 +8,7 @@
 #include <jni.h>
 
 #include "base/base_export.h"
+#include "base/callback.h"
 
 namespace base {
 namespace android {
@@ -27,17 +28,15 @@ enum LibraryProcessType {
   PROCESS_WEBVIEW_CHILD = 4,
 };
 
+typedef bool NativeInitializationHook(LibraryProcessType library_process_type);
+
+BASE_EXPORT void SetNativeInitializationHook(
+    NativeInitializationHook native_initialization_hook);
+
 // Record any pending renderer histogram value as histograms.  Pending values
 // are set by RegisterChromiumAndroidLinkerRendererHistogram and
 // RegisterLibraryPreloaderRendererHistogram.
 BASE_EXPORT void RecordLibraryLoaderRendererHistograms();
-
-// Registers the callbacks that allows the entry point of the library to be
-// exposed to the calling java code.  This handles only registering the
-// the callbacks needed by the loader. Any application specific JNI bindings
-// should happen once the native library has fully loaded, either in the library
-// loaded hook function or later.
-BASE_EXPORT bool RegisterLibraryLoaderEntryHook(JNIEnv* env);
 
 // Typedef for hook function to be called (indirectly from Java) once the
 // libraries are loaded. The hook function should register the JNI bindings
@@ -63,9 +62,6 @@ BASE_EXPORT void SetVersionNumber(const char* version_number);
 // Call on exit to delete the AtExitManager which OnLibraryLoadedOnUIThread
 // created.
 BASE_EXPORT void LibraryLoaderExitHook();
-
-// Return the process type the shared library is loaded in.
-BASE_EXPORT LibraryProcessType GetLibraryProcessType(JNIEnv* env);
 
 // Initialize AtExitManager, this must be done at the begining of loading
 // shared library.

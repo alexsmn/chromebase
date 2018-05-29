@@ -4,12 +4,14 @@
 
 package org.chromium.base;
 
+import android.annotation.SuppressLint;
+import android.os.Build;
 import android.os.Process;
 import android.os.StrictMode;
 import android.os.SystemClock;
 
 import org.chromium.base.annotations.JNINamespace;
-import org.chromium.base.annotations.SuppressFBWarnings;
+import org.chromium.base.annotations.MainDex;
 
 import java.io.File;
 import java.util.ArrayList;
@@ -34,6 +36,7 @@ import java.util.Map;
  *          all early events are dropped.
  */
 @JNINamespace("base::android")
+@MainDex
 public class EarlyTraceEvent {
     // Must be kept in sync with the native kAndroidTraceConfigFile.
     private static final String TRACE_CONFIG_FILENAME = "/data/local/chrome-trace-config.json";
@@ -43,18 +46,48 @@ public class EarlyTraceEvent {
     static final class Event {
         final String mName;
         final int mThreadId;
-        final long mBeginTimeMs;
-        long mEndTimeMs;
+        final long mBeginTimeNanos;
+        final long mBeginThreadTimeMillis;
+        long mEndTimeNanos;
+        long mEndThreadTimeMillis;
 
         Event(String name) {
             mName = name;
             mThreadId = Process.myTid();
-            mBeginTimeMs = SystemClock.elapsedRealtime();
+            mBeginTimeNanos = elapsedRealtimeNanos();
+            mBeginThreadTimeMillis = SystemClock.currentThreadTimeMillis();
         }
 
         void end() {
-            assert mEndTimeMs == 0;
-            mEndTimeMs = SystemClock.elapsedRealtime();
+            assert mEndTimeNanos == 0;
+            assert mEndThreadTimeMillis == 0;
+            mEndTimeNanos = elapsedRealtimeNanos();
+            mEndThreadTimeMillis = SystemClock.currentThreadTimeMillis();
+        }
+
+        @VisibleForTesting
+        @SuppressLint("NewApi")
+        static long elapsedRealtimeNanos() {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
+                return SystemClock.elapsedRealtimeNanos();
+            } else {
+                return SystemClock.elapsedRealtime() * 1000000;
+            }
+        }
+    }
+
+    @VisibleForTesting
+    static final class AsyncEvent {
+        final boolean mIsStart;
+        final String mName;
+        final long mId;
+        final long mTimestampNanos;
+
+        AsyncEvent(String name, long id, boolean isStart) {
+            mName = name;
+            mId = id;
+            mIsStart = isStart;
+            mTimestampNanos = Event.elapsedRealtimeNanos();
         }
     }
 
@@ -73,18 +106,20 @@ public class EarlyTraceEvent {
     @VisibleForTesting static volatile int sState = STATE_DISABLED;
     // Not final as these object are not likely to be used at all.
     @VisibleForTesting static List<Event> sCompletedEvents;
-    @VisibleForTesting static Map<String, Event> sPendingEvents;
+    @VisibleForTesting
+    static Map<String, Event> sPendingEventByKey;
+    @VisibleForTesting static List<AsyncEvent> sAsyncEvents;
+    @VisibleForTesting static List<String> sPendingAsyncEvents;
 
     /** @see TraceEvent#MaybeEnableEarlyTracing().
      */
-    @SuppressFBWarnings("DMI_HARDCODED_ABSOLUTE_FILENAME")
     static void maybeEnable() {
+        ThreadUtils.assertOnUiThread();
         boolean shouldEnable = false;
         // Checking for the trace config filename touches the disk.
         StrictMode.ThreadPolicy oldPolicy = StrictMode.allowThreadDiskReads();
         try {
-            if (CommandLine.isInitialized()
-                    && CommandLine.getInstance().hasSwitch("trace-startup")) {
+            if (CommandLine.getInstance().hasSwitch("trace-startup")) {
                 shouldEnable = true;
             } else {
                 try {
@@ -104,7 +139,9 @@ public class EarlyTraceEvent {
         synchronized (sLock) {
             if (sState != STATE_DISABLED) return;
             sCompletedEvents = new ArrayList<Event>();
-            sPendingEvents = new HashMap<String, Event>();
+            sPendingEventByKey = new HashMap<String, Event>();
+            sAsyncEvents = new ArrayList<AsyncEvent>();
+            sPendingAsyncEvents = new ArrayList<String>();
             sState = STATE_ENABLED;
         }
     }
@@ -118,22 +155,36 @@ public class EarlyTraceEvent {
      */
     static void disable() {
         synchronized (sLock) {
-            if (sState != STATE_ENABLED) return;
+            if (!enabled()) return;
             sState = STATE_FINISHING;
             maybeFinishLocked();
         }
+    }
+
+    /**
+     * Returns whether early tracing is currently active.
+     *
+     * Active means that Early Tracing is either enabled or waiting to complete pending events.
+     */
+    static boolean isActive() {
+        int state = sState;
+        return (state == STATE_ENABLED || state == STATE_FINISHING);
+    }
+
+    static boolean enabled() {
+        return sState == STATE_ENABLED;
     }
 
     /** @see {@link TraceEvent#begin()}. */
     public static void begin(String name) {
         // begin() and end() are going to be called once per TraceEvent, this avoids entering a
         // synchronized block at each and every call.
-        if (sState != STATE_ENABLED) return;
+        if (!enabled()) return;
         Event event = new Event(name);
         Event conflictingEvent;
         synchronized (sLock) {
-            if (sState != STATE_ENABLED) return;
-            conflictingEvent = sPendingEvents.put(name, event);
+            if (!enabled()) return;
+            conflictingEvent = sPendingEventByKey.put(makeEventKeyForCurrentThread(name), event);
         }
         if (conflictingEvent != null) {
             throw new IllegalArgumentException(
@@ -143,11 +194,10 @@ public class EarlyTraceEvent {
 
     /** @see {@link TraceEvent#end()}. */
     public static void end(String name) {
-        int state = sState;
-        if (state != STATE_ENABLED && state != STATE_FINISHING) return;
+        if (!isActive()) return;
         synchronized (sLock) {
-            if (sState != STATE_ENABLED && sState != STATE_FINISHING) return;
-            Event event = sPendingEvents.remove(name);
+            if (!isActive()) return;
+            Event event = sPendingEventByKey.remove(makeEventKeyForCurrentThread(name));
             if (event == null) return;
             event.end();
             sCompletedEvents.add(event);
@@ -155,25 +205,95 @@ public class EarlyTraceEvent {
         }
     }
 
-    private static void maybeFinishLocked() {
-        if (!sPendingEvents.isEmpty()) return;
-        sState = STATE_FINISHED;
-        dumpEvents(sCompletedEvents);
-        sCompletedEvents = null;
-        sPendingEvents = null;
-    }
-
-    private static void dumpEvents(List<Event> events) {
-        long nativeNowUs = nativeGetTimeTicksNowUs();
-        long javaNowUs = SystemClock.elapsedRealtime() * 1000;
-        long offsetMs = (nativeNowUs - javaNowUs) / 1000;
-        for (Event event : events) {
-            nativeRecordEarlyEvent(event.mName, event.mBeginTimeMs + offsetMs,
-                    event.mEndTimeMs + offsetMs, event.mThreadId);
+    /** @see {@link TraceEvent#startAsync()}. */
+    public static void startAsync(String name, long id) {
+        if (!enabled()) return;
+        AsyncEvent event = new AsyncEvent(name, id, true /*isStart*/);
+        synchronized (sLock) {
+            if (!enabled()) return;
+            sAsyncEvents.add(event);
+            sPendingAsyncEvents.add(name);
         }
     }
 
-    private static native long nativeGetTimeTicksNowUs();
-    private static native void nativeRecordEarlyEvent(
-            String name, long beginTimeMs, long endTimeMs, int threadId);
+    /** @see {@link TraceEvent#finishAsync()}. */
+    public static void finishAsync(String name, long id) {
+        if (!isActive()) return;
+        AsyncEvent event = new AsyncEvent(name, id, false /*isStart*/);
+        synchronized (sLock) {
+            if (!isActive()) return;
+            if (!sPendingAsyncEvents.remove(name)) return;
+            sAsyncEvents.add(event);
+            if (sState == STATE_FINISHING) maybeFinishLocked();
+        }
+    }
+
+    @VisibleForTesting
+    static void resetForTesting() {
+        sState = EarlyTraceEvent.STATE_DISABLED;
+        sCompletedEvents = null;
+        sPendingEventByKey = null;
+        sAsyncEvents = null;
+        sPendingAsyncEvents = null;
+    }
+
+    private static void maybeFinishLocked() {
+        if (!sCompletedEvents.isEmpty()) {
+            dumpEvents(sCompletedEvents);
+            sCompletedEvents.clear();
+        }
+        if (!sAsyncEvents.isEmpty()) {
+            dumpAsyncEvents(sAsyncEvents);
+            sAsyncEvents.clear();
+        }
+        if (sPendingEventByKey.isEmpty() && sPendingAsyncEvents.isEmpty()) {
+            sState = STATE_FINISHED;
+            sPendingEventByKey = null;
+            sCompletedEvents = null;
+            sPendingAsyncEvents = null;
+            sAsyncEvents = null;
+        }
+    }
+
+    private static void dumpEvents(List<Event> events) {
+        long offsetNanos = getOffsetNanos();
+        for (Event e : events) {
+            nativeRecordEarlyEvent(e.mName, e.mBeginTimeNanos + offsetNanos,
+                    e.mEndTimeNanos + offsetNanos, e.mThreadId,
+                    e.mEndThreadTimeMillis - e.mBeginThreadTimeMillis);
+        }
+    }
+    private static void dumpAsyncEvents(List<AsyncEvent> events) {
+        long offsetNanos = getOffsetNanos();
+        for (AsyncEvent e : events) {
+            if (e.mIsStart) {
+                nativeRecordEarlyStartAsyncEvent(e.mName, e.mId, e.mTimestampNanos + offsetNanos);
+            } else {
+                nativeRecordEarlyFinishAsyncEvent(e.mName, e.mId, e.mTimestampNanos + offsetNanos);
+            }
+        }
+    }
+
+    private static long getOffsetNanos() {
+        long nativeNowNanos = TimeUtils.nativeGetTimeTicksNowUs() * 1000;
+        long javaNowNanos = Event.elapsedRealtimeNanos();
+        return nativeNowNanos - javaNowNanos;
+    }
+
+    /**
+     * Returns a key which consists of |name| and the ID of the current thread.
+     * The key is used with pending events making them thread-specific, thus avoiding
+     * an exception when similarly named events are started from multiple threads.
+     */
+    @VisibleForTesting
+    static String makeEventKeyForCurrentThread(String name) {
+        return name + "@" + Process.myTid();
+    }
+
+    private static native void nativeRecordEarlyEvent(String name, long beginTimNanos,
+            long endTimeNanos, int threadId, long threadDurationMillis);
+    private static native void nativeRecordEarlyStartAsyncEvent(
+            String name, long id, long timestamp);
+    private static native void nativeRecordEarlyFinishAsyncEvent(
+            String name, long id, long timestamp);
 }

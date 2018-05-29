@@ -9,6 +9,9 @@
 #include <memory>
 
 #include "base/json/json_reader.h"
+#include "base/memory/ptr_util.h"
+#include "base/optional.h"
+#include "base/strings/stringprintf.h"
 #include "base/values.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
@@ -17,19 +20,32 @@ namespace internal {
 
 class JSONParserTest : public testing::Test {
  public:
-  JSONParser* NewTestParser(const std::string& input) {
-    JSONParser* parser = new JSONParser(JSON_PARSE_RFC);
-    parser->start_pos_ = input.data();
-    parser->pos_ = parser->start_pos_;
-    parser->end_pos_ = parser->start_pos_ + input.length();
+  JSONParser* NewTestParser(const std::string& input,
+                            int options = JSON_PARSE_RFC) {
+    JSONParser* parser = new JSONParser(options);
+    parser->input_ = input;
+    parser->index_ = 0;
     return parser;
   }
 
+  // MSan will do a better job detecting over-read errors if the input is
+  // not nul-terminated on the heap. This will copy |input| to a new buffer
+  // owned by |owner|, returning a StringPiece to |owner|.
+  StringPiece MakeNotNullTerminatedInput(const char* input,
+                                         std::unique_ptr<char[]>* owner) {
+    size_t str_len = strlen(input);
+    owner->reset(new char[str_len]);
+    memcpy(owner->get(), input, str_len);
+    return StringPiece(owner->get(), str_len);
+  }
+
   void TestLastThree(JSONParser* parser) {
-    EXPECT_EQ(',', *parser->NextChar());
-    EXPECT_EQ('|', *parser->NextChar());
-    EXPECT_EQ('\0', *parser->NextChar());
-    EXPECT_EQ(parser->end_pos_, parser->pos_);
+    EXPECT_EQ(',', *parser->PeekChar());
+    parser->ConsumeChar();
+    EXPECT_EQ('|', *parser->PeekChar());
+    parser->ConsumeChar();
+    EXPECT_EQ('\0', *parser->pos());
+    EXPECT_EQ(static_cast<size_t>(parser->index_), parser->input_.length());
   }
 };
 
@@ -37,22 +53,25 @@ TEST_F(JSONParserTest, NextChar) {
   std::string input("Hello world");
   std::unique_ptr<JSONParser> parser(NewTestParser(input));
 
-  EXPECT_EQ('H', *parser->pos_);
+  EXPECT_EQ('H', *parser->pos());
   for (size_t i = 1; i < input.length(); ++i) {
-    EXPECT_EQ(input[i], *parser->NextChar());
+    parser->ConsumeChar();
+    EXPECT_EQ(input[i], *parser->PeekChar());
   }
-  EXPECT_EQ(parser->end_pos_, parser->NextChar());
+  parser->ConsumeChar();
+  EXPECT_EQ('\0', *parser->pos());
+  EXPECT_EQ(static_cast<size_t>(parser->index_), parser->input_.length());
 }
 
 TEST_F(JSONParserTest, ConsumeString) {
   std::string input("\"test\",|");
   std::unique_ptr<JSONParser> parser(NewTestParser(input));
-  std::unique_ptr<Value> value(parser->ConsumeString());
-  EXPECT_EQ('"', *parser->pos_);
+  Optional<Value> value(parser->ConsumeString());
+  EXPECT_EQ(',', *parser->pos());
 
   TestLastThree(parser.get());
 
-  ASSERT_TRUE(value.get());
+  ASSERT_TRUE(value);
   std::string str;
   EXPECT_TRUE(value->GetAsString(&str));
   EXPECT_EQ("test", str);
@@ -61,12 +80,12 @@ TEST_F(JSONParserTest, ConsumeString) {
 TEST_F(JSONParserTest, ConsumeList) {
   std::string input("[true, false],|");
   std::unique_ptr<JSONParser> parser(NewTestParser(input));
-  std::unique_ptr<Value> value(parser->ConsumeList());
-  EXPECT_EQ(']', *parser->pos_);
+  Optional<Value> value(parser->ConsumeList());
+  EXPECT_EQ(',', *parser->pos());
 
   TestLastThree(parser.get());
 
-  ASSERT_TRUE(value.get());
+  ASSERT_TRUE(value);
   base::ListValue* list;
   EXPECT_TRUE(value->GetAsList(&list));
   EXPECT_EQ(2u, list->GetSize());
@@ -75,12 +94,12 @@ TEST_F(JSONParserTest, ConsumeList) {
 TEST_F(JSONParserTest, ConsumeDictionary) {
   std::string input("{\"abc\":\"def\"},|");
   std::unique_ptr<JSONParser> parser(NewTestParser(input));
-  std::unique_ptr<Value> value(parser->ConsumeDictionary());
-  EXPECT_EQ('}', *parser->pos_);
+  Optional<Value> value(parser->ConsumeDictionary());
+  EXPECT_EQ(',', *parser->pos());
 
   TestLastThree(parser.get());
 
-  ASSERT_TRUE(value.get());
+  ASSERT_TRUE(value);
   base::DictionaryValue* dict;
   EXPECT_TRUE(value->GetAsDictionary(&dict));
   std::string str;
@@ -92,12 +111,12 @@ TEST_F(JSONParserTest, ConsumeLiterals) {
   // Literal |true|.
   std::string input("true,|");
   std::unique_ptr<JSONParser> parser(NewTestParser(input));
-  std::unique_ptr<Value> value(parser->ConsumeLiteral());
-  EXPECT_EQ('e', *parser->pos_);
+  Optional<Value> value(parser->ConsumeLiteral());
+  EXPECT_EQ(',', *parser->pos());
 
   TestLastThree(parser.get());
 
-  ASSERT_TRUE(value.get());
+  ASSERT_TRUE(value);
   bool bool_value = false;
   EXPECT_TRUE(value->GetAsBoolean(&bool_value));
   EXPECT_TRUE(bool_value);
@@ -106,11 +125,11 @@ TEST_F(JSONParserTest, ConsumeLiterals) {
   input = "false,|";
   parser.reset(NewTestParser(input));
   value = parser->ConsumeLiteral();
-  EXPECT_EQ('e', *parser->pos_);
+  EXPECT_EQ(',', *parser->pos());
 
   TestLastThree(parser.get());
 
-  ASSERT_TRUE(value.get());
+  ASSERT_TRUE(value);
   EXPECT_TRUE(value->GetAsBoolean(&bool_value));
   EXPECT_FALSE(bool_value);
 
@@ -118,24 +137,24 @@ TEST_F(JSONParserTest, ConsumeLiterals) {
   input = "null,|";
   parser.reset(NewTestParser(input));
   value = parser->ConsumeLiteral();
-  EXPECT_EQ('l', *parser->pos_);
+  EXPECT_EQ(',', *parser->pos());
 
   TestLastThree(parser.get());
 
-  ASSERT_TRUE(value.get());
-  EXPECT_TRUE(value->IsType(Value::TYPE_NULL));
+  ASSERT_TRUE(value);
+  EXPECT_TRUE(value->is_none());
 }
 
 TEST_F(JSONParserTest, ConsumeNumbers) {
   // Integer.
   std::string input("1234,|");
   std::unique_ptr<JSONParser> parser(NewTestParser(input));
-  std::unique_ptr<Value> value(parser->ConsumeNumber());
-  EXPECT_EQ('4', *parser->pos_);
+  Optional<Value> value(parser->ConsumeNumber());
+  EXPECT_EQ(',', *parser->pos());
 
   TestLastThree(parser.get());
 
-  ASSERT_TRUE(value.get());
+  ASSERT_TRUE(value);
   int number_i;
   EXPECT_TRUE(value->GetAsInteger(&number_i));
   EXPECT_EQ(1234, number_i);
@@ -144,11 +163,11 @@ TEST_F(JSONParserTest, ConsumeNumbers) {
   input = "-1234,|";
   parser.reset(NewTestParser(input));
   value = parser->ConsumeNumber();
-  EXPECT_EQ('4', *parser->pos_);
+  EXPECT_EQ(',', *parser->pos());
 
   TestLastThree(parser.get());
 
-  ASSERT_TRUE(value.get());
+  ASSERT_TRUE(value);
   EXPECT_TRUE(value->GetAsInteger(&number_i));
   EXPECT_EQ(-1234, number_i);
 
@@ -156,11 +175,11 @@ TEST_F(JSONParserTest, ConsumeNumbers) {
   input = "12.34,|";
   parser.reset(NewTestParser(input));
   value = parser->ConsumeNumber();
-  EXPECT_EQ('4', *parser->pos_);
+  EXPECT_EQ(',', *parser->pos());
 
   TestLastThree(parser.get());
 
-  ASSERT_TRUE(value.get());
+  ASSERT_TRUE(value);
   double number_d;
   EXPECT_TRUE(value->GetAsDouble(&number_d));
   EXPECT_EQ(12.34, number_d);
@@ -169,11 +188,11 @@ TEST_F(JSONParserTest, ConsumeNumbers) {
   input = "42e3,|";
   parser.reset(NewTestParser(input));
   value = parser->ConsumeNumber();
-  EXPECT_EQ('3', *parser->pos_);
+  EXPECT_EQ(',', *parser->pos());
 
   TestLastThree(parser.get());
 
-  ASSERT_TRUE(value.get());
+  ASSERT_TRUE(value);
   EXPECT_TRUE(value->GetAsDouble(&number_d));
   EXPECT_EQ(42000, number_d);
 
@@ -181,11 +200,11 @@ TEST_F(JSONParserTest, ConsumeNumbers) {
   input = "314159e-5,|";
   parser.reset(NewTestParser(input));
   value = parser->ConsumeNumber();
-  EXPECT_EQ('5', *parser->pos_);
+  EXPECT_EQ(',', *parser->pos());
 
   TestLastThree(parser.get());
 
-  ASSERT_TRUE(value.get());
+  ASSERT_TRUE(value);
   EXPECT_TRUE(value->GetAsDouble(&number_d));
   EXPECT_EQ(3.14159, number_d);
 
@@ -193,11 +212,11 @@ TEST_F(JSONParserTest, ConsumeNumbers) {
   input = "0.42e+3,|";
   parser.reset(NewTestParser(input));
   value = parser->ConsumeNumber();
-  EXPECT_EQ('3', *parser->pos_);
+  EXPECT_EQ(',', *parser->pos());
 
   TestLastThree(parser.get());
 
-  ASSERT_TRUE(value.get());
+  ASSERT_TRUE(value);
   EXPECT_TRUE(value->GetAsDouble(&number_d));
   EXPECT_EQ(420, number_d);
 }
@@ -243,14 +262,14 @@ TEST_F(JSONParserTest, ErrorMessages) {
   EXPECT_EQ(JSONReader::JSON_UNEXPECTED_DATA_AFTER_ROOT, error_code);
 
   std::string nested_json;
-  for (int i = 0; i < 101; ++i) {
+  for (int i = 0; i < 201; ++i) {
     nested_json.insert(nested_json.begin(), '[');
     nested_json.append(1, ']');
   }
   root = JSONReader::ReadAndReturnError(nested_json, JSON_PARSE_RFC,
                                         &error_code, &error_message);
   EXPECT_FALSE(root.get());
-  EXPECT_EQ(JSONParser::FormatErrorMessage(1, 100, JSONReader::kTooMuchNesting),
+  EXPECT_EQ(JSONParser::FormatErrorMessage(1, 200, JSONReader::kTooMuchNesting),
             error_message);
   EXPECT_EQ(JSONReader::JSON_TOO_MUCH_NESTING, error_code);
 
@@ -301,6 +320,12 @@ TEST_F(JSONParserTest, ErrorMessages) {
   EXPECT_EQ(JSONParser::FormatErrorMessage(1, 7, JSONReader::kInvalidEscape),
             error_message);
   EXPECT_EQ(JSONReader::JSON_INVALID_ESCAPE, error_code);
+
+  root = JSONReader::ReadAndReturnError(("[\"\\ufffe\"]"), JSON_PARSE_RFC,
+                                        &error_code, &error_message);
+  EXPECT_EQ(JSONParser::FormatErrorMessage(1, 8, JSONReader::kInvalidEscape),
+            error_message);
+  EXPECT_EQ(JSONReader::JSON_INVALID_ESCAPE, error_code);
 }
 
 TEST_F(JSONParserTest, Decode4ByteUtf8Char) {
@@ -321,11 +346,116 @@ TEST_F(JSONParserTest, DecodeUnicodeNonCharacter) {
   EXPECT_FALSE(JSONReader::Read("[\"\\ufdd0\"]"));
   EXPECT_FALSE(JSONReader::Read("[\"\\ufffe\"]"));
   EXPECT_FALSE(JSONReader::Read("[\"\\ud83f\\udffe\"]"));
+
+  EXPECT_TRUE(
+      JSONReader::Read("[\"\\ufdd0\"]", JSON_REPLACE_INVALID_CHARACTERS));
+  EXPECT_TRUE(
+      JSONReader::Read("[\"\\ufffe\"]", JSON_REPLACE_INVALID_CHARACTERS));
 }
 
 TEST_F(JSONParserTest, DecodeNegativeEscapeSequence) {
   EXPECT_FALSE(JSONReader::Read("[\"\\x-A\"]"));
   EXPECT_FALSE(JSONReader::Read("[\"\\u-00A\"]"));
+}
+
+// Verifies invalid utf-8 characters are replaced.
+TEST_F(JSONParserTest, ReplaceInvalidCharacters) {
+  const std::string bogus_char = "󿿿";
+  const std::string quoted_bogus_char = "\"" + bogus_char + "\"";
+  std::unique_ptr<JSONParser> parser(
+      NewTestParser(quoted_bogus_char, JSON_REPLACE_INVALID_CHARACTERS));
+  Optional<Value> value(parser->ConsumeString());
+  ASSERT_TRUE(value);
+  std::string str;
+  EXPECT_TRUE(value->GetAsString(&str));
+  EXPECT_EQ(kUnicodeReplacementString, str);
+}
+
+TEST_F(JSONParserTest, ReplaceInvalidUTF16EscapeSequence) {
+  const std::string invalid = "\"\\ufffe\"";
+  std::unique_ptr<JSONParser> parser(
+      NewTestParser(invalid, JSON_REPLACE_INVALID_CHARACTERS));
+  Optional<Value> value(parser->ConsumeString());
+  ASSERT_TRUE(value);
+  std::string str;
+  EXPECT_TRUE(value->GetAsString(&str));
+  EXPECT_EQ(kUnicodeReplacementString, str);
+}
+
+TEST_F(JSONParserTest, ParseNumberErrors) {
+  const struct {
+    const char* input;
+    bool parse_success;
+    double value;
+  } kCases[] = {
+      // clang-format off
+      {"1", true, 1},
+      {"2.", false, 0},
+      {"42", true, 42},
+      {"6e", false, 0},
+      {"43e2", true, 4300},
+      {"43e-", false, 0},
+      {"9e-3", true, 0.009},
+      {"2e+", false, 0},
+      {"2e+2", true, 200},
+      // clang-format on
+  };
+
+  for (unsigned int i = 0; i < arraysize(kCases); ++i) {
+    auto test_case = kCases[i];
+    SCOPED_TRACE(StringPrintf("case %u: \"%s\"", i, test_case.input));
+
+    std::unique_ptr<char[]> input_owner;
+    StringPiece input =
+        MakeNotNullTerminatedInput(test_case.input, &input_owner);
+
+    std::unique_ptr<Value> result = JSONReader::Read(input);
+    if (test_case.parse_success) {
+      EXPECT_TRUE(result);
+    } else {
+      EXPECT_FALSE(result);
+    }
+
+    if (!result)
+      continue;
+
+    double double_value = 0;
+    EXPECT_TRUE(result->GetAsDouble(&double_value));
+    EXPECT_EQ(test_case.value, double_value);
+  }
+}
+
+TEST_F(JSONParserTest, UnterminatedInputs) {
+  const char* kCases[] = {
+      // clang-format off
+      "/",
+      "//",
+      "/*",
+      "\"xxxxxx",
+      "\"",
+      "{   ",
+      "[\t",
+      "tru",
+      "fals",
+      "nul",
+      "\"\\x",
+      "\"\\x2",
+      "\"\\u123",
+      "\"\\uD803\\u",
+      "\"\\",
+      "\"\\/",
+      // clang-format on
+  };
+
+  for (unsigned int i = 0; i < arraysize(kCases); ++i) {
+    auto* test_case = kCases[i];
+    SCOPED_TRACE(StringPrintf("case %u: \"%s\"", i, test_case));
+
+    std::unique_ptr<char[]> input_owner;
+    StringPiece input = MakeNotNullTerminatedInput(test_case, &input_owner);
+
+    EXPECT_FALSE(JSONReader::Read(input));
+  }
 }
 
 }  // namespace internal

@@ -7,19 +7,20 @@
 
 #include "base/base_export.h"
 #include "base/message_loop/timer_slack.h"
-#include "base/threading/non_thread_safe.h"
+#include "base/sequence_checker.h"
 
 namespace base {
 
+class MessagePumpDispatcher;
 class TimeTicks;
 
-class BASE_EXPORT MessagePump : public NonThreadSafe {
+class BASE_EXPORT MessagePump {
  public:
   // Please see the comments above the Run method for an illustration of how
   // these delegate methods are used.
   class BASE_EXPORT Delegate {
    public:
-    virtual ~Delegate() {}
+    virtual ~Delegate() = default;
 
     // Called from within Run in response to ScheduleWork or when the message
     // pump would otherwise call DoDelayedWork.  Returns true to indicate that
@@ -105,7 +106,7 @@ class BASE_EXPORT MessagePump : public NonThreadSafe {
   // pump.  DoWork in particular must never be starved for time slices unless
   // it returns false (meaning it has run out of things to do).
   //
-  virtual void Run(Delegate* delegate) = 0;
+  virtual void Run(Delegate* delegate, MessagePumpDispatcher* dispatcher) = 0;
 
   // Quit immediately from the most recently entered run loop.  This method may
   // only be used on the thread that called Run.

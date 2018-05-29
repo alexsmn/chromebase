@@ -65,12 +65,10 @@ bool LogEventProvider::LogMessage(logging::LogSeverity severity,
     void* backtrace[kMaxBacktraceDepth];
     DWORD depth = 0;
 
-#if (NTDDI_VERSION > NTDDI_WINXP)
     // Capture a stack trace if one is requested.
     // requested per our enable flags.
     if (provider->enable_flags() & ENABLE_STACK_TRACE_CAPTURE)
       depth = CaptureStackBackTrace(2, kMaxBacktraceDepth, backtrace, NULL);
-#endif
 
     EtwMofEvent<5> event(kLogEventId, LOG_MESSAGE_FULL, level);
     if (file == NULL)

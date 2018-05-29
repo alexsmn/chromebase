@@ -5,7 +5,6 @@
 #include "base/task/cancelable_task_tracker.h"
 
 #include <cstddef>
-#include <deque>
 
 #include "base/bind.h"
 #include "base/bind_helpers.h"
@@ -13,8 +12,10 @@
 #include "base/logging.h"
 #include "base/memory/ref_counted.h"
 #include "base/memory/weak_ptr.h"
+#include "base/message_loop/message_loop.h"
 #include "base/run_loop.h"
 #include "base/single_thread_task_runner.h"
+#include "base/test/gtest_util.h"
 #include "base/test/test_simple_task_runner.h"
 #include "base/threading/thread.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -39,12 +40,12 @@ class CancelableTaskTrackerTest : public testing::Test {
   MessageLoop message_loop_;
 };
 
-void AddFailureAt(const tracked_objects::Location& location) {
+void AddFailureAt(const Location& location) {
   ADD_FAILURE_AT(location.file_name(), location.line_number());
 }
 
 // Returns a closure that fails if run.
-Closure MakeExpectedNotRunClosure(const tracked_objects::Location& location) {
+Closure MakeExpectedNotRunClosure(const Location& location) {
   return Bind(&AddFailureAt, location);
 }
 
@@ -54,7 +55,7 @@ Closure MakeExpectedNotRunClosure(const tracked_objects::Location& location) {
 // before destruction.
 class RunChecker {
  public:
-  explicit RunChecker(const tracked_objects::Location& location)
+  explicit RunChecker(const Location& location)
       : location_(location), called_(false) {}
 
   ~RunChecker() {
@@ -66,12 +67,12 @@ class RunChecker {
   void Run() { called_ = true; }
 
  private:
-  tracked_objects::Location location_;
+  Location location_;
   bool called_;
 };
 
 // Returns a closure that fails on destruction if it hasn't been run.
-Closure MakeExpectedRunClosure(const tracked_objects::Location& location) {
+Closure MakeExpectedRunClosure(const Location& location) {
   return Bind(&RunChecker::Run, Owned(new RunChecker(location)));
 }
 
@@ -165,7 +166,7 @@ TEST_F(CancelableTaskTrackerTest, CancelReplyDifferentThread) {
   ASSERT_TRUE(worker_thread.Start());
 
   CancelableTaskTracker::TaskId task_id = task_tracker_.PostTaskAndReply(
-      worker_thread.task_runner().get(), FROM_HERE, Bind(&DoNothing),
+      worker_thread.task_runner().get(), FROM_HERE, DoNothing(),
       MakeExpectedNotRunClosure(FROM_HERE));
   EXPECT_NE(CancelableTaskTracker::kBadTaskId, task_id);
 
@@ -193,14 +194,14 @@ TEST_F(CancelableTaskTrackerTest, NewTrackedTaskIdDifferentThread) {
   Thread other_thread("other thread");
   ASSERT_TRUE(other_thread.Start());
   other_thread.task_runner()->PostTask(
-      FROM_HERE, Bind(&ExpectIsCanceled, is_canceled, false));
+      FROM_HERE, BindOnce(&ExpectIsCanceled, is_canceled, false));
   other_thread.Stop();
 
   task_tracker_.TryCancel(task_id);
 
   ASSERT_TRUE(other_thread.Start());
   other_thread.task_runner()->PostTask(
-      FROM_HERE, Bind(&ExpectIsCanceled, is_canceled, true));
+      FROM_HERE, BindOnce(&ExpectIsCanceled, is_canceled, true));
   other_thread.Stop();
 }
 
@@ -267,9 +268,8 @@ TEST_F(CancelableTaskTrackerTest, DestructionCancelsAll) {
   EXPECT_FALSE(is_canceled.Run());
 }
 
-// Post a task and cancel it.  HasTrackedTasks() should return true
-// from when the task is posted until the (do-nothing) reply task is
-// flushed.
+// Post a task and cancel it. HasTrackedTasks() should return false as soon as
+// TryCancelAll() is called.
 TEST_F(CancelableTaskTrackerTest, HasTrackedTasksPost) {
   scoped_refptr<TestSimpleTaskRunner> test_task_runner(
       new TestSimpleTaskRunner());
@@ -281,17 +281,14 @@ TEST_F(CancelableTaskTrackerTest, HasTrackedTasksPost) {
 
   task_tracker_.TryCancelAll();
 
-  test_task_runner->RunUntilIdle();
-
-  EXPECT_TRUE(task_tracker_.HasTrackedTasks());
-
-  RunCurrentLoopUntilIdle();
-
   EXPECT_FALSE(task_tracker_.HasTrackedTasks());
+
+  test_task_runner->RunUntilIdle();
+  RunCurrentLoopUntilIdle();
 }
 
-// Post a task with a reply and cancel it.  HasTrackedTasks() should
-// return true from when the task is posted until it is canceled.
+// Post a task with a reply and cancel it. HasTrackedTasks() should return false
+// as soon as TryCancelAll() is called.
 TEST_F(CancelableTaskTrackerTest, HasTrackedTasksPostWithReply) {
   scoped_refptr<TestSimpleTaskRunner> test_task_runner(
       new TestSimpleTaskRunner());
@@ -306,17 +303,14 @@ TEST_F(CancelableTaskTrackerTest, HasTrackedTasksPostWithReply) {
 
   task_tracker_.TryCancelAll();
 
-  test_task_runner->RunUntilIdle();
-
-  EXPECT_TRUE(task_tracker_.HasTrackedTasks());
-
-  RunCurrentLoopUntilIdle();
-
   EXPECT_FALSE(task_tracker_.HasTrackedTasks());
+
+  test_task_runner->RunUntilIdle();
+  RunCurrentLoopUntilIdle();
 }
 
-// Create a new tracked task ID.  HasTrackedTasks() should return true
-// until the IsCanceledCallback is destroyed.
+// Create a new tracked task ID. HasTrackedTasks() should return false as soon
+// as TryCancelAll() is called.
 TEST_F(CancelableTaskTrackerTest, HasTrackedTasksIsCancelled) {
   EXPECT_FALSE(task_tracker_.HasTrackedTasks());
 
@@ -324,10 +318,6 @@ TEST_F(CancelableTaskTrackerTest, HasTrackedTasksIsCancelled) {
   ignore_result(task_tracker_.NewTrackedTaskId(&is_canceled));
 
   task_tracker_.TryCancelAll();
-
-  EXPECT_TRUE(task_tracker_.HasTrackedTasks());
-
-  is_canceled.Reset();
 
   EXPECT_FALSE(task_tracker_.HasTrackedTasks());
 }
@@ -348,18 +338,13 @@ class CancelableTaskTrackerDeathTest : public CancelableTaskTrackerTest {
 void MaybeRunDeadlyTaskTrackerMemberFunction(
     CancelableTaskTracker* task_tracker,
     const Callback<void(CancelableTaskTracker*)>& fn) {
-// CancelableTask uses DCHECKs with its ThreadChecker (itself only
-// enabled in debug mode).
-#if DCHECK_IS_ON()
-  EXPECT_DEATH_IF_SUPPORTED(fn.Run(task_tracker), "");
-#endif
+  EXPECT_DCHECK_DEATH(fn.Run(task_tracker));
 }
 
 void PostDoNothingTask(CancelableTaskTracker* task_tracker) {
   ignore_result(task_tracker->PostTask(
       scoped_refptr<TestSimpleTaskRunner>(new TestSimpleTaskRunner()).get(),
-      FROM_HERE,
-      Bind(&DoNothing)));
+      FROM_HERE, DoNothing()));
 }
 
 TEST_F(CancelableTaskTrackerDeathTest, PostFromDifferentThread) {
@@ -367,8 +352,9 @@ TEST_F(CancelableTaskTrackerDeathTest, PostFromDifferentThread) {
   ASSERT_TRUE(bad_thread.Start());
 
   bad_thread.task_runner()->PostTask(
-      FROM_HERE, Bind(&MaybeRunDeadlyTaskTrackerMemberFunction,
-                      Unretained(&task_tracker_), Bind(&PostDoNothingTask)));
+      FROM_HERE,
+      BindOnce(&MaybeRunDeadlyTaskTrackerMemberFunction,
+               Unretained(&task_tracker_), Bind(&PostDoNothingTask)));
 }
 
 void TryCancel(CancelableTaskTracker::TaskId task_id,
@@ -383,13 +369,14 @@ TEST_F(CancelableTaskTrackerDeathTest, CancelOnDifferentThread) {
   Thread bad_thread("bad thread");
   ASSERT_TRUE(bad_thread.Start());
 
-  CancelableTaskTracker::TaskId task_id = task_tracker_.PostTask(
-      test_task_runner.get(), FROM_HERE, Bind(&DoNothing));
+  CancelableTaskTracker::TaskId task_id =
+      task_tracker_.PostTask(test_task_runner.get(), FROM_HERE, DoNothing());
   EXPECT_NE(CancelableTaskTracker::kBadTaskId, task_id);
 
   bad_thread.task_runner()->PostTask(
-      FROM_HERE, Bind(&MaybeRunDeadlyTaskTrackerMemberFunction,
-                      Unretained(&task_tracker_), Bind(&TryCancel, task_id)));
+      FROM_HERE,
+      BindOnce(&MaybeRunDeadlyTaskTrackerMemberFunction,
+               Unretained(&task_tracker_), Bind(&TryCancel, task_id)));
 
   test_task_runner->RunUntilIdle();
 }
@@ -401,14 +388,14 @@ TEST_F(CancelableTaskTrackerDeathTest, CancelAllOnDifferentThread) {
   Thread bad_thread("bad thread");
   ASSERT_TRUE(bad_thread.Start());
 
-  CancelableTaskTracker::TaskId task_id = task_tracker_.PostTask(
-      test_task_runner.get(), FROM_HERE, Bind(&DoNothing));
+  CancelableTaskTracker::TaskId task_id =
+      task_tracker_.PostTask(test_task_runner.get(), FROM_HERE, DoNothing());
   EXPECT_NE(CancelableTaskTracker::kBadTaskId, task_id);
 
   bad_thread.task_runner()->PostTask(
-      FROM_HERE,
-      Bind(&MaybeRunDeadlyTaskTrackerMemberFunction, Unretained(&task_tracker_),
-           Bind(&CancelableTaskTracker::TryCancelAll)));
+      FROM_HERE, BindOnce(&MaybeRunDeadlyTaskTrackerMemberFunction,
+                          Unretained(&task_tracker_),
+                          Bind(&CancelableTaskTracker::TryCancelAll)));
 
   test_task_runner->RunUntilIdle();
 }

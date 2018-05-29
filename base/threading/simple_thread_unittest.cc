@@ -19,7 +19,7 @@ namespace {
 class SetIntRunner : public DelegateSimpleThread::Delegate {
  public:
   SetIntRunner(int* ptr, int val) : ptr_(ptr), val_(val) { }
-  ~SetIntRunner() override {}
+  ~SetIntRunner() override = default;
 
  private:
   void Run() override { *ptr_ = val_; }
@@ -69,7 +69,7 @@ class ControlledRunner : public DelegateSimpleThread::Delegate {
 class WaitEventRunner : public DelegateSimpleThread::Delegate {
  public:
   explicit WaitEventRunner(WaitableEvent* event) : event_(event) { }
-  ~WaitEventRunner() override {}
+  ~WaitEventRunner() override = default;
 
  private:
   void Run() override {
@@ -156,31 +156,6 @@ TEST(SimpleThreadTest, WaitForEvent) {
   event.Wait();
   EXPECT_TRUE(event.IsSignaled());
   thread.Join();
-}
-
-TEST(SimpleThreadTest, NamedWithOptions) {
-  WaitableEvent event(WaitableEvent::ResetPolicy::MANUAL,
-                      WaitableEvent::InitialState::NOT_SIGNALED);
-
-  WaitEventRunner runner(&event);
-  SimpleThread::Options options;
-  DelegateSimpleThread thread(&runner, "event_waiter", options);
-  EXPECT_EQ(thread.name_prefix(), "event_waiter");
-  EXPECT_FALSE(event.IsSignaled());
-
-  thread.Start();
-  EXPECT_EQ(thread.name_prefix(), "event_waiter");
-  EXPECT_EQ(thread.name(),
-            std::string("event_waiter/") + IntToString(thread.tid()));
-  event.Wait();
-
-  EXPECT_TRUE(event.IsSignaled());
-  thread.Join();
-
-  // We keep the name and tid, even after the thread is gone.
-  EXPECT_EQ(thread.name_prefix(), "event_waiter");
-  EXPECT_EQ(thread.name(),
-            std::string("event_waiter/") + IntToString(thread.tid()));
 }
 
 TEST(SimpleThreadTest, NonJoinableStartAndDieOnJoin) {

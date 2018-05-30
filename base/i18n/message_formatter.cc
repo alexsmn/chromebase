@@ -8,10 +8,10 @@
 #include "base/logging.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/time/time.h"
-#include "third_party/icu/source/common/unicode/unistr.h"
-#include "third_party/icu/source/common/unicode/utypes.h"
-#include "third_party/icu/source/i18n/unicode/fmtable.h"
-#include "third_party/icu/source/i18n/unicode/msgfmt.h"
+#include "icu/source/common/unicode/unistr.h"
+#include "icu/source/common/unicode/utypes.h"
+#include "icu/source/i18n/unicode/fmtable.h"
+#include "icu/source/i18n/unicode/msgfmt.h"
 
 using icu::UnicodeString;
 

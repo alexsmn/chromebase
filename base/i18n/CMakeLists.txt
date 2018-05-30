@@ -18,6 +18,9 @@ set(base_i18n_sources
 	"icu_string_conversions.h"
 	"icu_util.cc"
 	"icu_util.h"
+	"message_formatter.cc"
+	"message_formatter.h"
+	"number_formatting.h"
 	"number_formatting.cc"
 	"number_formatting.h"
 	"rtl.cc"
@@ -31,5 +34,9 @@ set(base_i18n_sources
 add_library(base_i18n ${base_i18n_sources})
 
 target_compile_definitions(base_i18n PRIVATE -DBASE_I18N_IMPLEMENTATION)
+
+if(BUILD_SHARED_LIBS)
+  target_compile_definitions(base_i18n PUBLIC -DCOMPONENT_BUILD)
+endif()
 
 target_link_libraries(base_i18n PUBLIC base icu)

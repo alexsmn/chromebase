@@ -194,6 +194,7 @@ set(base_sources
   "metrics/statistics_recorder.h"
   "lazy_instance_helpers.cc"
   "lazy_instance_helpers.h"
+  "native_library.cc"
   "native_library.h"
   "numerics/safe_conversions.h"
   "numerics/safe_conversions_impl.h"
@@ -653,8 +654,12 @@ target_include_directories(base PUBLIC
 
 target_compile_definitions(base PRIVATE -DBASE_IMPLEMENTATION)
 
+if(BUILD_SHARED_LIBS)
+  target_compile_definitions(base PUBLIC -DCOMPONENT_BUILD)
+endif()
+
 if(WIN32)
-  target_link_libraries(base dbghelp PowrProf Propsys psapi netapi32 Setupapi shlwapi version winmm Ws2_32)
+  target_link_libraries(base PUBLIC dbghelp PowrProf Propsys psapi netapi32 Setupapi shlwapi version winmm Ws2_32)
 endif()
 
 add_subdirectory(i18n)
@@ -665,3 +670,4 @@ if(NOT WIN32)
   add_subdirectory(third_party/libevent)
   target_link_libraries(base PUBLIC dynamic_annotations libevent)
 endif()
+

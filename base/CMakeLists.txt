@@ -16,13 +16,13 @@ set(base_sources
   "auto_reset.h"
   "barrier_closure.cc"
   "barrier_closure.h"
+  "base64.cc"
+  "base64.h"
   "base_export.h"
   "base_paths.cc"
   "base_paths.h"
   "base_switches.cc"
   "base_switches.h"
-  "base64.cc"
-  "base64.h"
   "bind.h"
   "bind_helpers.h"
   "bind_internal.h"
@@ -110,6 +110,8 @@ set(base_sources
   "json/json_writer.h"
   "json/string_escape.cc"
   "json/string_escape.h"
+  "lazy_instance_helpers.cc"
+  "lazy_instance_helpers.h"
   "location.cc"
   "location.h"
   "logging.cc"
@@ -123,6 +125,8 @@ set(base_sources
   "memory/linked_ptr.h"
   "memory/memory_pressure_listener.cc"
   "memory/memory_pressure_listener.h"
+  "memory/platform_shared_memory_region.cc"
+  "memory/platform_shared_memory_region.h"
   "memory/raw_scoped_refptr_mismatch_checker.h"
   "memory/read_only_shared_memory_region.cc"
   "memory/read_only_shared_memory_region.h"
@@ -130,8 +134,6 @@ set(base_sources
   "memory/ref_counted.h"
   "memory/ref_counted_memory.cc"
   "memory/ref_counted_memory.h"
-  "memory/platform_shared_memory_region.cc"
-  "memory/platform_shared_memory_region.h"
   "memory/scoped_policy.h"
   "memory/shared_memory.h"
   "memory/shared_memory_handle.cc"
@@ -192,8 +194,6 @@ set(base_sources
   "metrics/sparse_histogram.h"
   "metrics/statistics_recorder.cc"
   "metrics/statistics_recorder.h"
-  "lazy_instance_helpers.cc"
-  "lazy_instance_helpers.h"
   "native_library.cc"
   "native_library.h"
   "numerics/safe_conversions.h"
@@ -217,6 +217,8 @@ set(base_sources
   "power_monitor/power_observer.h"
   "process/kill.cc"
   "process/kill.h"
+  "process/launch.cc"
+  "process/launch.h"
   "process/memory.h"
   "process/process.h"
   "process/process_handle.cc"
@@ -319,12 +321,12 @@ set(base_sources
   "task_scheduler/scheduler_worker_stack.h"
   "task_scheduler/scoped_set_task_priority_for_current_thread.cc"
   "task_scheduler/scoped_set_task_priority_for_current_thread.h"
-  "task_scheduler/service_thread.cc"
-  "task_scheduler/service_thread.h"
   "task_scheduler/sequence.cc"
   "task_scheduler/sequence.h"
   "task_scheduler/sequence_sort_key.cc"
   "task_scheduler/sequence_sort_key.h"
+  "task_scheduler/service_thread.cc"
+  "task_scheduler/service_thread.h"
   "task_scheduler/task.cc"
   "task_scheduler/task.h"
   "task_scheduler/task_scheduler.cc"
@@ -364,10 +366,10 @@ set(base_sources
   "threading/post_task_and_reply_impl.h"
   "threading/scoped_blocking_call.cc"
   "threading/scoped_blocking_call.h"
-  "threading/sequenced_task_runner_handle.cc"
-  "threading/sequenced_task_runner_handle.h"
   "threading/sequence_local_storage_map.cc"
   "threading/sequence_local_storage_map.h"
+  "threading/sequenced_task_runner_handle.cc"
+  "threading/sequenced_task_runner_handle.h"
   "threading/simple_thread.cc"
   "threading/simple_thread.h"
   "threading/thread.cc"
@@ -457,17 +459,15 @@ set(base_sources
   "unguessable_token.h"
   "value_conversions.cc"
   "value_conversions.h"
-  "values.cc"
-  "values.h"
   "value_iterators.cc"
   "value_iterators.h"
+  "values.cc"
+  "values.h"
   "version.cc"
   "version.h"
   "vlog.cc"
-  "vlog.h")
-  # "process/launch.cc"
-  # "process/launch.h"
-  # WinXP.
+  "vlog.h"
+)
 
 if(WCHAR_T_IS_UTF16)
   LIST(APPEND base_sources "strings/string16.cc")
@@ -496,6 +496,7 @@ IF(WIN32)
     "native_library_win.cc"
     "power_monitor/power_monitor_device_source_win.cc"
     "process/kill_win.cc"
+    "process/launch_win.cc"
     "process/memory_win.cc"
     "process/process_handle_win.cc"
     "process/process_info_win.cc"
@@ -568,26 +569,20 @@ IF(WIN32)
     "win/scoped_winrt_initializer.h"
     "win/shortcut.cc"
     "win/shortcut.h"
+    "win/startup_information.cc"
+    "win/startup_information.h"
     "win/win_util.cc"
     "win/win_util.h"
     "win/windows_version.cc"
     "win/windows_version.h"
     "win/wrapped_window_proc.cc"
     "win/wrapped_window_proc.h"
-    # "process/launch_win.cc"
     # "win/i18n.cc"
     # "win/i18n.h"
-    # "win/startup_information.cc"
-    # "win/startup_information.h"
   )
 
 else()
   list(APPEND base_sources
-    "rand_util_posix.cc"
-    "sys_info_linux.cc"
-    "sys_info_posix.cc"
-    "time/time_posix.cc"
-    "trace_event/heap_profiler_allocation_register_posix.cc"
     "base_paths_posix.cc"
     "base_paths_posix.h"
     "debug/debugger_posix.cc"
@@ -596,19 +591,19 @@ else()
     "files/file_descriptor_watcher_posix.h"
     "files/file_enumerator_posix.cc"
     "files/file_path_watcher_linux.cc"
+    "files/file_posix.cc"
     "files/file_util_linux.cc"
     "files/file_util_posix.cc"
-    "files/file_posix.cc"
     "files/memory_mapped_file_posix.cc"
-    "message_loop/message_pump_libevent.cc"
-    "message_loop/message_pump_libevent.h"
     "memory/platform_shared_memory_region_posix.cc"
     "memory/shared_memory_posix.cc"
-    "posix/safe_strerror.cc"
-    "posix/safe_strerror.h"
+    "message_loop/message_pump_libevent.cc"
+    "message_loop/message_pump_libevent.h"
     "native_library_posix.cc"
     "nix/xdg_util.cc"
     "nix/xdg_util.h"
+    "posix/safe_strerror.cc"
+    "posix/safe_strerror.h"
     "power_monitor/power_monitor_device_source_posix.cc"
     "process/internal_linux.cc"
     "process/internal_linux.h"
@@ -619,10 +614,11 @@ else()
     "process/process_handle_posix.cc"
     "process/process_info_linux.cc"
     "process/process_iterator_linux.cc"
+    "process/process_linux.cc"
     "process/process_metrics_linux.cc"
     "process/process_metrics_posix.cc"
-    "process/process_linux.cc"
     "process/process_posix.cc"
+    "rand_util_posix.cc"
     "strings/string16.cc"
     "strings/string_util_posix.h"
     "strings/sys_string_conversions_posix.cc"
@@ -630,8 +626,10 @@ else()
     "synchronization/condition_variable_posix.cc"
     "synchronization/lock_impl_posix.cc"
     "synchronization/read_write_lock_posix.cc"
-    "synchronization/waitable_event_watcher_posix.cc"
     "synchronization/waitable_event_posix.cc"
+    "synchronization/waitable_event_watcher_posix.cc"
+    "sys_info_linux.cc"
+    "sys_info_posix.cc"
     "threading/platform_thread_internal_posix.cc"
     "threading/platform_thread_internal_posix.h"
     "threading/platform_thread_linux.cc"
@@ -639,7 +637,9 @@ else()
     "threading/thread_local_storage_posix.cc"
     "threading/worker_pool_posix.cc"
     "threading/worker_pool_posix.h"
+    "time/time_posix.cc"
     "timer/hi_res_timer_manager_posix.cc"
+    "trace_event/heap_profiler_allocation_register_posix.cc"
   )
 
 endif()
@@ -659,7 +659,19 @@ if(BUILD_SHARED_LIBS)
 endif()
 
 if(WIN32)
-  target_link_libraries(base PUBLIC dbghelp PowrProf Propsys psapi netapi32 Setupapi shlwapi version winmm Ws2_32)
+  target_link_libraries(base PUBLIC
+    dbghelp
+    netapi32
+    PowrProf
+    Propsys
+    psapi
+    Setupapi
+    shlwapi
+    Userenv
+    version
+    winmm
+    Ws2_32
+  )
 endif()
 
 add_subdirectory(i18n)

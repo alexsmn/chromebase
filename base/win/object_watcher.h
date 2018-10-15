@@ -67,6 +67,10 @@ class BASE_EXPORT ObjectWatcher {
   ObjectWatcher();
   ~ObjectWatcher();
 
+  void set_task_runner(scoped_refptr<SequencedTaskRunner> task_runner) {
+    task_runner_ = std::move(task_runner);
+  }
+
   // When the object is signaled, the given delegate is notified on the sequence
   // where StartWatchingOnce is called. The ObjectWatcher is not responsible for
   // deleting the delegate.
@@ -98,7 +102,8 @@ class BASE_EXPORT ObjectWatcher {
   static void CALLBACK DoneWaiting(void* param, BOOLEAN timed_out);
 
   // Helper used by StartWatchingOnce and StartWatchingMultipleTimes.
-  bool StartWatchingInternal(HANDLE object, Delegate* delegate,
+  bool StartWatchingInternal(HANDLE object,
+                             Delegate* delegate,
                              bool execute_only_once);
 
   void Signal(Delegate* delegate);

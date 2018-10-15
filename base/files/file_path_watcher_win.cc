@@ -93,7 +93,6 @@ bool FilePathWatcherImpl::Watch(const FilePath& path,
                                 const FilePathWatcher::Callback& callback) {
   DCHECK(target_.value().empty());  // Can only watch one path.
 
-  set_task_runner(SequencedTaskRunnerHandle::Get());
   callback_ = callback;
   target_ = path;
   recursive_watch_ = recursive;
@@ -107,6 +106,7 @@ bool FilePathWatcherImpl::Watch(const FilePath& path,
   if (!UpdateWatch())
     return false;
 
+  watcher_.set_task_runner(task_runner());
   watcher_.StartWatchingOnce(handle_, this);
 
   return true;
@@ -185,6 +185,7 @@ void FilePathWatcherImpl::OnObjectSignaled(HANDLE object) {
 
   // The watch may have been cancelled by the callback.
   if (!was_deleted) {
+    watcher_.set_task_runner(task_runner());
     watcher_.StartWatchingOnce(handle_, this);
     was_deleted_ptr_ = nullptr;
   }

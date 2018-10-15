@@ -8,6 +8,7 @@
 #include "base/files/file_path_watcher.h"
 
 #include "base/logging.h"
+#include "base/threading/sequenced_task_runner_handle.h"
 #include "build/build_config.h"
 
 namespace base {
@@ -35,11 +36,20 @@ FilePathWatcher::PlatformDelegate::~PlatformDelegate() {
   DCHECK(is_cancelled());
 }
 
+void FilePathWatcher::SetTaskRunner(scoped_refptr<SequencedTaskRunner> runner) {
+  DCHECK(sequence_checker_.CalledOnValidSequence());
+  impl_->set_task_runner(std::move(runner));
+}
+
 bool FilePathWatcher::Watch(const FilePath& path,
                             bool recursive,
                             const Callback& callback) {
   DCHECK(sequence_checker_.CalledOnValidSequence());
   DCHECK(path.IsAbsolute());
+
+  if (!impl_->task_runner())
+    impl_->set_task_runner(SequencedTaskRunnerHandle::Get());
+
   return impl_->Watch(path, recursive, callback);
 }
 

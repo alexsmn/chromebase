@@ -85,6 +85,8 @@ class BASE_EXPORT FilePathWatcher {
   // Returns true if the platform and OS version support recursive watches.
   static bool RecursiveWatchAvailable();
 
+  void SetTaskRunner(scoped_refptr<SequencedTaskRunner> runner);
+
   // Invokes |callback| whenever updates to |path| are detected. This should be
   // called at most once. Set |recursive| to true to watch |path| and its
   // children. The callback will be invoked on the same sequence. Returns true
@@ -98,6 +100,8 @@ class BASE_EXPORT FilePathWatcher {
   bool Watch(const FilePath& path, bool recursive, const Callback& callback);
 
  private:
+  scoped_refptr<SequencedTaskRunner> task_runner_;
+
   std::unique_ptr<PlatformDelegate> impl_;
 
   SequenceChecker sequence_checker_;

@@ -73,7 +73,7 @@ class BASE_EXPORT MessagePumpLibevent : public MessagePump,
                            FdWatcher* delegate);
 
   // MessagePump methods:
-  void Run(Delegate* delegate) override;
+  void Run(Delegate* delegate, MessagePumpDispatcher* dispatcher) override;
   void Quit() override;
   void ScheduleWork() override;
   void ScheduleDelayedWork(const TimeTicks& delayed_work_time) override;

@@ -116,7 +116,11 @@ void RunLoop::Run() {
   const bool application_tasks_allowed =
       delegate_->active_run_loops_.size() == 1U ||
       type_ == Type::kNestableTasksAllowed;
+#if defined(OS_WIN)
   delegate_->Run(application_tasks_allowed, dispatcher_);
+#else
+  delegate_->Run(application_tasks_allowed, nullptr);
+#endif
 
   // Rebind this RunLoop to the current thread after Run().
   DETACH_FROM_SEQUENCE(sequence_checker_);

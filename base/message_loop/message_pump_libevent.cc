@@ -194,7 +194,7 @@ static void timer_callback(int fd, short events, void* context) {
 }
 
 // Reentrant!
-void MessagePumpLibevent::Run(Delegate* delegate) {
+void MessagePumpLibevent::Run(Delegate* delegate, MessagePumpDispatcher* dispatcher) {
   AutoReset<bool> auto_reset_keep_running(&keep_running_, true);
   AutoReset<bool> auto_reset_in_run(&in_run_, true);
 

@@ -678,6 +678,8 @@ if(WIN32)
     winmm
     Ws2_32
   )
+else()
+  target_link_libraries(base PUBLIC atomic dynamic_annotations libevent)
 endif()
 
 add_subdirectory(i18n)
@@ -686,6 +688,5 @@ add_subdirectory(test)
 if(NOT WIN32)
   add_subdirectory(third_party/dynamic_annotations)
   add_subdirectory(third_party/libevent)
-  target_link_libraries(base PUBLIC dynamic_annotations libevent)
 endif()
 

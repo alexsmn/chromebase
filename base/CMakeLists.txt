@@ -581,6 +581,7 @@ IF(WIN32)
     "win/wrapped_window_proc.h"
     # "win/i18n.cc"
     # "win/i18n.h"
+    "../chrome.natvis"
   )
 
 else()

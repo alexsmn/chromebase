@@ -258,6 +258,8 @@ set(base_sources
   "strings/pattern.h"
   "strings/safe_sprintf.cc"
   "strings/safe_sprintf.h"
+  "strings/strcat.cc"
+  "strings/strcat.h"
   "strings/string16.h"
   "strings/string_number_conversions.cc"
   "strings/string_number_conversions.h"

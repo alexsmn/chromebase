@@ -1,4 +1,4 @@
-set(base_sources
+set(BASE_SOURCES
   "allocator/allocator_extension.h"
   "allocator/partition_allocator/address_space_randomization.cc"
   "allocator/partition_allocator/address_space_randomization.h"
@@ -476,11 +476,11 @@ set(base_sources
 )
 
 if(WCHAR_T_IS_UTF16)
-  LIST(APPEND base_sources "strings/string16.cc")
+  LIST(APPEND BASE_SOURCES "strings/string16.cc")
 endif()
 
 IF(WIN32)
-  LIST(APPEND base_sources
+  LIST(APPEND BASE_SOURCES
     "base_paths_win.cc"
     "base_paths_win.h"
     "debug/debugger_win.cc"
@@ -589,7 +589,7 @@ IF(WIN32)
   )
 
 else()
-  list(APPEND base_sources
+  list(APPEND BASE_SOURCES
     "base_paths_posix.cc"
     "base_paths_posix.h"
     "debug/debugger_posix.cc"
@@ -655,21 +655,31 @@ else()
 
 endif()
 
-add_library(base ${base_sources})
+add_library(base ${BASE_SOURCES})
 
 target_include_directories(base PUBLIC
   ".."
-  ${GTEST_INCLUDE_DIR}
-  ${GMOCK_INCLUDE_DIR}
+  ${GTEST_INCLUDE_DIRS}
 )
 
 target_compile_definitions(base PRIVATE -DBASE_IMPLEMENTATION)
+
+target_compile_definitions(base PUBLIC
+  -DARCH_CPU_X86
+  -DARCH_CPU_X86_FAMILY
+)
 
 if(BUILD_SHARED_LIBS)
   target_compile_definitions(base PUBLIC -DCOMPONENT_BUILD)
 endif()
 
 if(WIN32)
+  target_compile_definitions(base PUBLIC
+    -DARCH_CPU_32_BITS
+    -DCOMPILER_MSVC
+    -DOS_WIN
+  )
+
   target_link_libraries(base PUBLIC
     dbghelp
     netapi32
@@ -684,6 +694,12 @@ if(WIN32)
     Ws2_32
   )
 else()
+  target_link_libraries(base PUBLIC
+    -DOS_POSIX
+    -DOS_LINUX
+    -DARCH_CPU_64_BITS
+  )
+
   target_link_libraries(base PUBLIC atomic dynamic_annotations libevent)
 endif()
 
@@ -694,4 +710,3 @@ if(NOT WIN32)
   add_subdirectory(third_party/dynamic_annotations)
   add_subdirectory(third_party/libevent)
 endif()
-

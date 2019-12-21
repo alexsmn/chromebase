@@ -1,3 +1,5 @@
 project(chromebase C CXX)
 
-ADD_SUBDIRECTORY(base)
+add_subdirectory(base)
+
+# find_package(GTest REQUIRED)

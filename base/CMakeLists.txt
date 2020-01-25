@@ -677,7 +677,13 @@ if(WIN32)
   target_compile_definitions(base PUBLIC
     -DARCH_CPU_32_BITS
     -DCOMPILER_MSVC
+    -DNOMINMAX
     -DOS_WIN
+    -DUNICODE
+    -DWCHAR_T_IS_UTF16
+    -DWIN32_LEAN_AND_MEAN
+    -DWINVER=0x0601
+    -D_WIN32_WINNT=0x0601
   )
 
   target_link_libraries(base PUBLIC
@@ -695,9 +701,10 @@ if(WIN32)
   )
 else()
   target_link_libraries(base PUBLIC
+    -DARCH_CPU_64_BITS
     -DOS_POSIX
     -DOS_LINUX
-    -DARCH_CPU_64_BITS
+    -DWCHAR_T_IS_UTF32
   )
 
   target_link_libraries(base PUBLIC atomic dynamic_annotations libevent)

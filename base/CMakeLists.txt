@@ -662,6 +662,8 @@ target_include_directories(base PUBLIC
   ${GTEST_INCLUDE_DIRS}
 )
 
+target_compile_features(base PUBLIC cxx_std_17)
+
 target_compile_definitions(base PRIVATE -DBASE_IMPLEMENTATION)
 
 target_compile_definitions(base PUBLIC

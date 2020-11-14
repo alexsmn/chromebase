@@ -475,10 +475,6 @@ set(BASE_SOURCES
   "vlog.h"
 )
 
-if(WCHAR_T_IS_UTF16)
-  LIST(APPEND BASE_SOURCES "strings/string16.cc")
-endif()
-
 IF(WIN32)
   LIST(APPEND BASE_SOURCES
     "base_paths_win.cc"
@@ -630,7 +626,6 @@ else()
     "process/process_metrics_posix.cc"
     "process/process_posix.cc"
     "rand_util_posix.cc"
-    "strings/string16.cc"
     "strings/string_util_posix.h"
     "strings/sys_string_conversions_posix.cc"
     "sync_socket_posix.cc"
@@ -702,11 +697,11 @@ if(WIN32)
     Ws2_32
   )
 else()
-  target_link_libraries(base PUBLIC
+  target_compile_definitions(base PUBLIC
     -DARCH_CPU_64_BITS
     -DOS_POSIX
     -DOS_LINUX
-    -DWCHAR_T_IS_UTF32
+    -DWCHAR_T_IS_UTF16
   )
 
   target_link_libraries(base PUBLIC atomic dynamic_annotations libevent)

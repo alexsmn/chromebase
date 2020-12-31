@@ -696,6 +696,13 @@ if(WIN32)
     winmm
     Ws2_32
   )
+
+  target_compile_options(base PRIVATE
+    /wd4996 # no deprecated
+    /wd4244 # 'conversion' conversion from 'type1' to 'type2', possible loss of data
+    /wd4838 # conversion from 'type_1' to 'type_2' requires a narrowing conversion
+   )
+
 else()
   target_compile_definitions(base PUBLIC
     -DARCH_CPU_64_BITS

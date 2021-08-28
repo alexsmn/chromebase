@@ -250,6 +250,8 @@ set(BASE_SOURCES
   "sha1.h"
   "single_thread_task_runner.h"
   "stl_util.h"
+  "strings/escape.cc"
+  "strings/escape.h"
   "strings/latin1_string_conversions.cc"
   "strings/latin1_string_conversions.h"
   "strings/nullable_string16.cc"

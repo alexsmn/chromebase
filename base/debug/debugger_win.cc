@@ -14,12 +14,14 @@ bool BeingDebugged() {
   return ::IsDebuggerPresent() != 0;
 }
 
-void BreakDebugger() {
+void BreakDebuggerAsyncSafe() {
   if (IsDebugUISuppressed())
     _exit(1);
 
   __debugbreak();
 }
+
+void VerifyDebugger() {}
 
 }  // namespace debug
 }  // namespace base

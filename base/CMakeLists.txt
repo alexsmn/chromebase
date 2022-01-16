@@ -36,6 +36,10 @@ set(BASE_SOURCES
   "callback_internal.cc"
   "callback_internal.h"
   "cancelable_callback.h"
+  "check.cc"
+  "check.h"
+  "check_op.cc"
+  "check_op.h"
   "command_line.cc"
   "command_line.h"
   "compiler_specific.h"
@@ -201,6 +205,8 @@ set(BASE_SOURCES
   "numerics/safe_conversions.h"
   "numerics/safe_conversions_impl.h"
   "numerics/safe_math.h"
+  "notreached.cc"
+  "notreached.h"
   "observer_list.h"
   "observer_list_threadsafe.cc"
   "observer_list_threadsafe.h"
@@ -237,6 +243,7 @@ set(BASE_SOURCES
   "scoped_clear_errno.h"
   "scoped_native_library.cc"
   "scoped_native_library.h"
+  "scoped_clear_last_error.h"
   "scoped_observer.h"
   "sequence_checker.h"
   "sequence_checker_impl.cc"
@@ -508,6 +515,7 @@ IF(WIN32)
     "process/process_metrics_win.cc"
     "process/process_win.cc"
     "rand_util_win.cc"
+    "scoped_clear_last_error_win.cc"
     "strings/string_util_win.h"
     "strings/sys_string_conversions_win.cc"
     "sync_socket_win.cc"
@@ -674,15 +682,16 @@ endif()
 
 if(WIN32)
   target_compile_definitions(base PUBLIC
-    -DARCH_CPU_32_BITS
-    -DCOMPILER_MSVC
-    -DNOMINMAX
-    -DOS_WIN
-    -DUNICODE
-    -DWCHAR_T_IS_UTF16
-    -DWIN32_LEAN_AND_MEAN
-    -DWINVER=0x0601
-    -D_WIN32_WINNT=0x0601
+    ARCH_CPU_32_BITS
+    COMPILER_MSVC
+    NACL_TC_REV
+    NOMINMAX
+    OS_WIN
+    UNICODE
+    WCHAR_T_IS_UTF16
+    WIN32_LEAN_AND_MEAN
+    WINVER=0x0601
+    _WIN32_WINNT=0x0601
   )
 
   target_link_libraries(base PUBLIC
@@ -703,7 +712,11 @@ if(WIN32)
     /wd4996 # no deprecated
     /wd4244 # 'conversion' conversion from 'type1' to 'type2', possible loss of data
     /wd4838 # conversion from 'type_1' to 'type_2' requires a narrowing conversion
-   )
+  )
+
+  target_compile_options(base PUBLIC
+    /wd4067 # unexpected tokens following preprocessor directive - expected a newline
+  )
 
 else()
   target_compile_definitions(base PUBLIC

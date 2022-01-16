@@ -39,6 +39,14 @@ inline int vswprintf(wchar_t* buffer, size_t size,
   return length;
 }
 
+inline const wchar_t* as_wcstr(const char16_t* str) {
+  return reinterpret_cast<const wchar_t*>(str);
+}
+
+inline const wchar_t* as_wcstr(StringPiece16 str) {
+  return reinterpret_cast<const wchar_t*>(str.data());
+}
+
 }  // namespace base
 
 #endif  // BASE_STRINGS_STRING_UTIL_WIN_H_

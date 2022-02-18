@@ -43,12 +43,13 @@ class BASE_EXPORT FileVersionInfoWin : public FileVersionInfo {
   base::string16 last_change() override;
   bool is_official_build() override;
 
-  // Lets you access other properties not covered above.
-  bool GetValue(const wchar_t* name, std::wstring* value);
+  // Lets you access other properties not covered above. |value| is only
+  // modified if GetValue() returns true.
+  bool GetValue(const char16_t* name, std::u16string* value) const;
 
-  // Similar to GetValue but returns a wstring (empty string if the property
-  // does not exist).
-  std::wstring GetStringValue(const wchar_t* name);
+  // Similar to GetValue but returns a std::u16string (empty string if the
+  // property does not exist).
+  std::u16string GetStringValue(const char16_t* name) const;
 
   // Get the fixed file info if it exists. Otherwise NULL
   const VS_FIXEDFILEINFO* fixed_file_info() const { return fixed_file_info_; }

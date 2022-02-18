@@ -169,7 +169,7 @@ SchedulerWorkerPoolImpl::SchedulerWorkerPoolImpl(
     TrackedRef<TaskTracker> task_tracker,
     DelayedTaskManager* delayed_task_manager)
     : SchedulerWorkerPool(std::move(task_tracker), delayed_task_manager),
-      pool_label_(pool_label.as_string()),
+      pool_label_(pool_label),
       priority_hint_(priority_hint),
       lock_(shared_priority_queue_.container_lock()),
       idle_workers_stack_cv_for_testing_(lock_.CreateConditionVariable()),

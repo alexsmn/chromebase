@@ -785,7 +785,7 @@ bool GlobalHistogramAllocator::ParseFilePath(const FilePath& path,
     return false;
 
   if (out_name)
-    *out_name = parts[0].as_string();
+    *out_name = std::string{parts[0]};
 
   if (out_stamp) {
     int64_t stamp;
@@ -815,11 +815,11 @@ void GlobalHistogramAllocator::ConstructFilePaths(const FilePath& dir,
 
   if (out_active_path) {
     *out_active_path =
-        ConstructFilePath(dir, name.as_string().append("-active"));
+        ConstructFilePath(dir, std::string{name}.append("-active"));
   }
 
   if (out_spare_path) {
-    *out_spare_path = ConstructFilePath(dir, name.as_string().append("-spare"));
+    *out_spare_path = ConstructFilePath(dir, std::string{name}.append("-spare"));
   }
 }
 

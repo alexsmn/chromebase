@@ -284,7 +284,7 @@ bool FieldTrial::FieldTrialEntry::GetParams(
     StringPiece value;
     if (!ReadStringPair(&iter, &key, &value))
       return key.empty();  // Non-empty is bad: got one of a pair.
-    (*params)[key.as_string()] = value.as_string();
+    (*params)[std::string{key}] = std::string{value};
   }
 }
 
@@ -746,8 +746,8 @@ void FieldTrialList::GetActiveFieldTrialGroupsFromString(
   for (const auto& entry : entries) {
     if (entry.activated) {
       FieldTrial::ActiveGroup group;
-      group.trial_name = entry.trial_name.as_string();
-      group.group_name = entry.group_name.as_string();
+      group.trial_name = std::string{entry.trial_name};
+      group.group_name = std::string{entry.group_name};
       active_groups->push_back(group);
     }
   }
@@ -777,8 +777,8 @@ void FieldTrialList::GetInitiallyActiveFieldTrials(
     if (subtle::NoBarrier_Load(&entry->activated) &&
         entry->GetTrialAndGroupName(&trial_name, &group_name)) {
       FieldTrial::ActiveGroup group;
-      group.trial_name = trial_name.as_string();
-      group.group_name = group_name.as_string();
+      group.trial_name = std::string{trial_name};
+      group.group_name = std::string{group_name};
       active_groups->push_back(group);
     }
   }
@@ -797,10 +797,10 @@ bool FieldTrialList::CreateTrialsFromString(
     return false;
 
   for (const auto& entry : entries) {
-    const std::string trial_name = entry.trial_name.as_string();
-    const std::string group_name = entry.group_name.as_string();
+    const std::string trial_name = std::string{entry.trial_name};
+    const std::string group_name = std::string{entry.group_name};
 
-    if (ContainsKey(ignored_trial_names, trial_name)) {
+    if (Contains(ignored_trial_names, trial_name)) {
       // This is to warn that the field trial forced through command-line
       // input is unforcable.
       // Use --enable-logging or --enable-logging=stderr to see this warning.
@@ -1153,7 +1153,7 @@ void FieldTrialList::ClearParamsFromSharedMemoryForTesting() {
     // Update the ref on the field trial and add it to the list to be made
     // iterable.
     FieldTrial::FieldTrialRef new_ref = allocator->GetAsReference(new_entry);
-    FieldTrial* trial = global_->PreLockedFind(trial_name.as_string());
+    FieldTrial* trial = global_->PreLockedFind(std::string{trial_name});
     trial->ref_ = new_ref;
     new_refs.push_back(new_ref);
 
@@ -1350,7 +1350,7 @@ bool FieldTrialList::CreateTrialsFromSharedMemory(
     // TODO(lawrencewu): Convert the API for CreateFieldTrial to take
     // StringPieces.
     FieldTrial* trial =
-        CreateFieldTrial(trial_name.as_string(), group_name.as_string());
+        CreateFieldTrial(std::string{trial_name}, std::string{group_name});
 
     trial->ref_ = mem_iter.GetAsReference(entry);
     if (subtle::NoBarrier_Load(&entry->activated)) {

@@ -2,8 +2,6 @@ set(base_i18n_sources
 	"base_i18n_export.h"
 	"base_i18n_switches.cc"
 	"base_i18n_switches.h"
-	"bidi_line_iterator.cc"
-	"bidi_line_iterator.h"
 	"break_iterator.cc"
 	"break_iterator.h"
 	"case_conversion.cc"

@@ -91,7 +91,7 @@ void RecordPostOperationState(const FilePath& path,
   }
 
   std::string histogram_name = "Windows.PostOperationState.";
-  operation.AppendToString(&histogram_name);
+  histogram_name.append(operation.data(), operation.size());
   UmaHistogramEnumeration(histogram_name, metric, PostOperationState::kCount);
 }
 
@@ -99,7 +99,7 @@ void RecordPostOperationState(const FilePath& path,
 // "Windows.FilesystemError.|operation|".
 void RecordFilesystemError(StringPiece operation, DWORD error) {
   std::string histogram_name = "Windows.FilesystemError.";
-  operation.AppendToString(&histogram_name);
+  histogram_name.append(operation.data(), operation.size());
   UmaHistogramSparse(histogram_name, error);
 }
 
@@ -159,10 +159,10 @@ DWORD DeleteFileRecursive(const FilePath& path,
 
 // Appends |mode_char| to |mode| before the optional character set encoding; see
 // https://msdn.microsoft.com/library/yeby3zcb.aspx for details.
-void AppendModeCharacter(base::char16 mode_char, base::string16* mode) {
+void AppendModeCharacter(wchar_t mode_char, std::wstring* mode) {
   size_t comma_pos = mode->find(L',');
-  mode->insert(comma_pos == base::string16::npos ? mode->length() : comma_pos,
-               1, mode_char);
+  mode->insert(comma_pos == std::wstring::npos ? mode->length() : comma_pos, 1,
+               mode_char);
 }
 
 bool DoCopyFile(const FilePath& from_path,
@@ -461,7 +461,7 @@ bool GetTempDir(FilePath* path) {
 }
 
 FilePath GetHomeDir() {
-  char16 result[MAX_PATH];
+  wchar_t result[MAX_PATH];
   if (SUCCEEDED(SHGetFolderPath(NULL, CSIDL_PROFILE, NULL, SHGFP_TYPE_CURRENT,
                                 result)) &&
       result[0]) {
@@ -524,7 +524,7 @@ bool CreateTemporaryFileInDir(const FilePath& dir, FilePath* temp_file) {
   // Although it is nearly impossible to get a duplicate name with GUID, we
   // still use a loop here in case it happens.
   for (int i = 0; i < 100; ++i) {
-    temp_name = dir.Append(ASCIIToUTF16(base::GenerateGUID()) + L".tmp");
+    temp_name = dir.Append(UTF8ToWide(base::GenerateGUID()) + L".tmp");
     File file(temp_name,
               File::FLAG_CREATE | File::FLAG_READ | File::FLAG_WRITE);
     if (file.IsValid()) {
@@ -536,7 +536,7 @@ bool CreateTemporaryFileInDir(const FilePath& dir, FilePath* temp_file) {
 
   if (!create_file_success) {
     DPLOG(WARNING) << "Failed to get temporary file name in "
-                   << UTF16ToUTF8(dir.value());
+                   << WideToUTF8(dir.value());
     return false;
   }
 
@@ -565,12 +565,12 @@ bool CreateTemporaryDirInDir(const FilePath& base_dir,
   for (int count = 0; count < 50; ++count) {
     // Try create a new temporary directory with random generated name. If
     // the one exists, keep trying another path name until we reach some limit.
-    string16 new_dir_name;
+    std::wstring new_dir_name;
     new_dir_name.assign(prefix);
-    new_dir_name.append(IntToString16(GetCurrentProcId()));
+    new_dir_name.append(AsWString(NumberToString16(GetCurrentProcId())));
     new_dir_name.push_back('_');
-    new_dir_name.append(
-        IntToString16(RandInt(0, std::numeric_limits<int16_t>::max())));
+    new_dir_name.append(AsWString(
+        NumberToString16(RandInt(0, std::numeric_limits<int32_t>::max()))));
 
     path_to_create = base_dir.Append(new_dir_name);
     if (::CreateDirectory(path_to_create.value().c_str(), NULL)) {
@@ -801,7 +801,7 @@ FILE* OpenFile(const FilePath& filename, const char* mode) {
       strchr(mode, 'N') == nullptr ||
       (strchr(mode, ',') != nullptr && strchr(mode, 'N') > strchr(mode, ',')));
   AssertBlockingAllowed();
-  string16 w_mode = ASCIIToUTF16(mode);
+  std::wstring w_mode = UTF8ToWide(mode);
   AppendModeCharacter(L'N', &w_mode);
   return _wfsopen(filename.value().c_str(), w_mode.c_str(), _SH_DENYNO);
 }
@@ -845,8 +845,7 @@ int WriteFile(const FilePath& filename, const char* data, int size) {
                                     NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL,
                                     NULL));
   if (!file.IsValid()) {
-    DPLOG(WARNING) << "CreateFile failed for path "
-                   << UTF16ToUTF8(filename.value());
+    DPLOG(WARNING) << "CreateFile failed for path " << filename.value();
     return -1;
   }
 
@@ -857,12 +856,11 @@ int WriteFile(const FilePath& filename, const char* data, int size) {
 
   if (!result) {
     // WriteFile failed.
-    DPLOG(WARNING) << "writing file " << UTF16ToUTF8(filename.value())
-                   << " failed";
+    DPLOG(WARNING) << "writing file " << filename.value() << " failed";
   } else {
     // Didn't write all the bytes.
-    DLOG(WARNING) << "wrote" << written << " bytes to "
-                  << UTF16ToUTF8(filename.value()) << " expected " << size;
+    DLOG(WARNING) << "wrote" << written << " bytes to " << filename.value()
+                  << " expected " << size;
   }
   return -1;
 }
@@ -877,7 +875,7 @@ bool AppendToFile(const FilePath& filename, const char* data, int size) {
                                     0,
                                     NULL));
   if (!file.IsValid()) {
-    VPLOG(1) << "CreateFile failed for path " << UTF16ToUTF8(filename.value());
+    VPLOG(1) << "CreateFile failed for path " << filename.value();
     return false;
   }
 
@@ -888,11 +886,11 @@ bool AppendToFile(const FilePath& filename, const char* data, int size) {
 
   if (!result) {
     // WriteFile failed.
-    VPLOG(1) << "Writing file " << UTF16ToUTF8(filename.value()) << " failed";
+    VPLOG(1) << "Writing file " << filename.value() << " failed";
   } else {
     // Didn't write all the bytes.
     VPLOG(1) << "Only wrote " << written << " out of " << size << " byte(s) to "
-             << UTF16ToUTF8(filename.value());
+             << filename.value();
   }
   return false;
 }

@@ -17,7 +17,7 @@ void ProcessPowerEventHelper(PowerMonitorSource::PowerEvent event) {
 
 namespace {
 
-const wchar_t kWindowClassName[] = L"Base_PowerMessageWindow";
+constexpr wchar_t kWindowClassName[] = L"Base_PowerMessageWindow";
 
 void ProcessWmPowerBroadcastMessage(WPARAM event_id) {
   PowerMonitorSource::PowerEvent power_event;

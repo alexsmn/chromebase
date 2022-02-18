@@ -407,7 +407,7 @@ bool ActivityUserData::CreateSnapshot(Snapshot* output_snapshot) const {
         NOTREACHED();
     }
     auto inserted = output_snapshot->insert(
-        std::make_pair(entry.second.name.as_string(), std::move(value)));
+        std::make_pair(std::string{entry.second.name}, std::move(value)));
     DCHECK(inserted.second);  // True if inserted, false if existed.
   }
 
@@ -459,7 +459,7 @@ void ActivityUserData::Set(StringPiece name,
 
   // The storage of a name is limited so use that limit during lookup.
   if (name.length() > kMaxUserDataNameLength)
-    name.set(name.data(), kMaxUserDataNameLength);
+    name = {name.data(), kMaxUserDataNameLength};
 
   ValueInfo* info;
   auto existing = values_.find(name);
@@ -1320,20 +1320,6 @@ bool GlobalActivityTracker::CreateWithSharedMemory(
 }
 
 // static
-bool GlobalActivityTracker::CreateWithSharedMemoryHandle(
-    const SharedMemoryHandle& handle,
-    size_t size,
-    uint64_t id,
-    StringPiece name,
-    int stack_depth) {
-  std::unique_ptr<SharedMemory> shm(
-      new SharedMemory(handle, /*readonly=*/false));
-  if (!shm->Map(size))
-    return false;
-  return CreateWithSharedMemory(std::move(shm), id, name, stack_depth);
-}
-
-// static
 void GlobalActivityTracker::SetForTesting(
     std::unique_ptr<GlobalActivityTracker> tracker) {
   CHECK(!subtle::NoBarrier_Load(&g_tracker_));
@@ -1439,7 +1425,7 @@ void GlobalActivityTracker::RecordProcessLaunch(
   DCHECK_NE(0, pid);
 
   base::AutoLock lock(global_tracker_lock_);
-  if (base::ContainsKey(known_processes_, pid)) {
+  if (base::Contains(known_processes_, pid)) {
     // TODO(bcwhite): Measure this in UMA.
     NOTREACHED() << "Process #" << process_id
                  << " was previously recorded as \"launched\""
@@ -1449,7 +1435,7 @@ void GlobalActivityTracker::RecordProcessLaunch(
   }
 
 #if defined(OS_WIN)
-  known_processes_.insert(std::make_pair(pid, UTF16ToUTF8(cmd)));
+  known_processes_.insert(std::make_pair(pid, WideToUTF8(cmd)));
 #else
   known_processes_.insert(std::make_pair(pid, cmd));
 #endif

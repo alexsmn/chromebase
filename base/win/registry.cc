@@ -251,7 +251,7 @@ LONG RegKey::DeleteKey(const wchar_t* name) {
     return result;
   RegCloseKey(subkey);
 
-  return RegDelRecurse(key_, std::wstring(name), wow64access_);
+  return RegDelRecurse(key_, name, wow64access_);
 }
 
 LONG RegKey::DeleteEmptyKey(const wchar_t* name) {
@@ -440,16 +440,16 @@ LONG RegKey::RegDeleteKeyExWrapper(HKEY hKey,
 
 // static
 LONG RegKey::RegDelRecurse(HKEY root_key,
-                           const std::wstring& name,
+                           const wchar_t* name,
                            REGSAM access) {
   // First, see if the key can be deleted without having to recurse.
-  LONG result = RegDeleteKeyExWrapper(root_key, name.c_str(), access, 0);
+  LONG result = RegDeleteKeyEx(root_key, name, access, 0);
   if (result == ERROR_SUCCESS)
     return result;
 
-  HKEY target_key = NULL;
-  result = RegOpenKeyEx(
-      root_key, name.c_str(), 0, KEY_ENUMERATE_SUB_KEYS | access, &target_key);
+  HKEY target_key = nullptr;
+  result = RegOpenKeyEx(root_key, name, 0, KEY_ENUMERATE_SUB_KEYS | access,
+                        &target_key);
 
   if (result == ERROR_FILE_NOT_FOUND)
     return ERROR_SUCCESS;
@@ -459,8 +459,8 @@ LONG RegKey::RegDelRecurse(HKEY root_key,
   std::wstring subkey_name(name);
 
   // Check for an ending slash and add one if it is missing.
-  if (!name.empty() && subkey_name[name.length() - 1] != L'\\')
-    subkey_name += L"\\";
+  if (!subkey_name.empty() && subkey_name.back() != '\\')
+    subkey_name.push_back('\\');
 
   // Enumerate the keys
   result = ERROR_SUCCESS;
@@ -485,14 +485,14 @@ LONG RegKey::RegDelRecurse(HKEY root_key,
     subkey_name.resize(base_key_length);
     subkey_name += key_name;
 
-    if (RegDelRecurse(root_key, subkey_name, access) != ERROR_SUCCESS)
+    if (RegDelRecurse(root_key, subkey_name.c_str(), access) != ERROR_SUCCESS)
       break;
   }
 
   RegCloseKey(target_key);
 
   // Try again to delete the key.
-  result = RegDeleteKeyExWrapper(root_key, name.c_str(), access, 0);
+  result = RegDeleteKeyEx(root_key, name, access, 0);
 
   return result;
 }

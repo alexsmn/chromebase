@@ -48,7 +48,7 @@ bool GetValueAsFilePath(const Value& value, FilePath* file_path) {
 // |Value| does not support 64-bit integers, and doubles do not have enough
 // precision, so we store the 64-bit time value as a string instead.
 std::unique_ptr<Value> CreateTimeDeltaValue(const TimeDelta& time) {
-  std::string string_value = base::Int64ToString(time.ToInternalValue());
+  std::string string_value = NumberToString(time.ToInternalValue());
   return std::make_unique<Value>(string_value);
 }
 

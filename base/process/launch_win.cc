@@ -33,7 +33,7 @@ namespace base {
 
 namespace {
 
-bool GetAppOutputInternal(const StringPiece16& cl,
+bool GetAppOutputInternal(CommandLine::StringPieceType cl,
                           bool include_stderr,
                           std::string* output,
                           int* exit_code) {
@@ -62,8 +62,7 @@ bool GetAppOutputInternal(const StringPiece16& cl,
     return false;
   }
 
-  FilePath::StringType writable_command_line_string;
-  writable_command_line_string.assign(cl.data(), cl.size());
+  FilePath::StringType writable_command_line_string(cl);
 
   STARTUPINFO start_info = {};
 
@@ -80,7 +79,7 @@ bool GetAppOutputInternal(const StringPiece16& cl,
 
   // Create the child process.
   PROCESS_INFORMATION temp_process_info = {};
-  if (!CreateProcess(nullptr, &writable_command_line_string[0], nullptr,
+  if (!CreateProcess(nullptr, data(writable_command_line_string), nullptr,
                      nullptr,
                      TRUE,  // Handles are inherited.
                      0, nullptr, nullptr, &start_info, &temp_process_info)) {
@@ -92,7 +91,7 @@ bool GetAppOutputInternal(const StringPiece16& cl,
   base::debug::GlobalActivityTracker* tracker =
       base::debug::GlobalActivityTracker::Get();
   if (tracker)
-    tracker->RecordProcessLaunch(proc_info.process_id(), cl.as_string());
+    tracker->RecordProcessLaunch(proc_info.process_id(), CommandLine::StringType(cl));
 
   // Close our writing end of pipe now. Otherwise later read would not be able
   // to detect end of child's output.
@@ -198,7 +197,7 @@ Process LaunchProcess(const CommandLine& cmdline,
   return LaunchProcess(cmdline.GetCommandLineString(), options);
 }
 
-Process LaunchProcess(const string16& cmdline,
+Process LaunchProcess(const CommandLine::StringType& cmdline,
                       const LaunchOptions& options) {
   win::StartupInformation startup_info_wrapper;
   STARTUPINFO* startup_info = startup_info_wrapper.startup_info();
@@ -279,7 +278,7 @@ Process LaunchProcess(const string16& cmdline,
                                   ? nullptr
                                   : options.current_directory.value().c_str();
 
-  string16 writable_cmdline(cmdline);
+  auto writable_cmdline(cmdline);
   if (options.as_user) {
     flags |= CREATE_UNICODE_ENVIRONMENT;
     void* enviroment_block = nullptr;
@@ -295,16 +294,15 @@ Process LaunchProcess(const string16& cmdline,
         startup_info, &temp_process_info);
     DestroyEnvironmentBlock(enviroment_block);
     if (!launched) {
-      DPLOG(ERROR) << "Command line:" << std::endl << UTF16ToUTF8(cmdline)
-                   << std::endl;
+      DPLOG(ERROR) << "Command line:" << std::endl
+                   << WideToUTF8(cmdline) << std::endl;
       return Process();
     }
   } else {
     if (!CreateProcess(nullptr, &writable_cmdline[0], nullptr, nullptr,
                        inherit_handles, flags, nullptr, current_directory,
                        startup_info, &temp_process_info)) {
-      DPLOG(ERROR) << "Command line:" << std::endl << UTF16ToUTF8(cmdline)
-                   << std::endl;
+      DPLOG(ERROR) << "Command line:" << std::endl << cmdline << std::endl;
       return Process();
     }
   }
@@ -337,8 +335,8 @@ Process LaunchProcess(const string16& cmdline,
 
 Process LaunchElevatedProcess(const CommandLine& cmdline,
                               const LaunchOptions& options) {
-  const string16 file = cmdline.GetProgram().value();
-  const string16 arguments = cmdline.GetArgumentsString();
+  const FilePath::StringType file = cmdline.GetProgram().value();
+  const CommandLine::StringType arguments = cmdline.GetArgumentsString();
 
   SHELLEXECUTEINFO shex_info = {};
   shex_info.cbSize = sizeof(shex_info);
@@ -391,7 +389,7 @@ bool GetAppOutputWithExitCode(const CommandLine& cl,
       cl.GetCommandLineString(), false, output, exit_code);
 }
 
-bool GetAppOutput(const StringPiece16& cl, std::string* output) {
+bool GetAppOutput(CommandLine::StringPieceType cl, std::string* output) {
   int exit_code;
   return GetAppOutputInternal(cl, false, output, &exit_code);
 }

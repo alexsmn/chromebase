@@ -14,6 +14,7 @@
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/histogram_macros.h"
 #include "base/rand_util.h"
+#include "base/strings/string_util.h"
 #include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/unguessable_token.h"
@@ -197,7 +198,7 @@ bool SharedMemory::Create(const SharedMemoryCreateOptions& options) {
 
   size_t rounded_size = (options.size + kSectionMask) & ~kSectionMask;
   name_ = options.name_deprecated ?
-      ASCIIToUTF16(*options.name_deprecated) : L"";
+      ASCIIToUTF16(*options.name_deprecated) : u"";
   SECURITY_ATTRIBUTES sa = {sizeof(sa), nullptr, FALSE};
   SECURITY_DESCRIPTOR sd;
   ACL dacl;
@@ -222,13 +223,13 @@ bool SharedMemory::Create(const SharedMemoryCreateOptions& options) {
     // So, we generate a random name when we need to enforce read-only.
     uint64_t rand_values[4];
     RandBytes(&rand_values, sizeof(rand_values));
-    name_ = StringPrintf(L"CrSharedMem_%016llx%016llx%016llx%016llx",
+    name_ = StringPrintf(u"CrSharedMem_%016llx%016llx%016llx%016llx",
                          rand_values[0], rand_values[1],
                          rand_values[2], rand_values[3]);
   }
   DCHECK(!name_.empty());
   shm_ = SharedMemoryHandle(
-      CreateFileMappingWithReducedPermissions(&sa, rounded_size, name_.c_str()),
+      CreateFileMappingWithReducedPermissions(&sa, rounded_size, AsWString(name_).c_str()),
       rounded_size, UnguessableToken::Create());
   if (!shm_.IsValid()) {
     // The error is logged within CreateFileMappingWithReducedPermissions().
@@ -279,7 +280,7 @@ bool SharedMemory::Open(const std::string& name, bool read_only) {
   // We pass the size |0|, which is a dummy size and wrong, but otherwise
   // harmless.
   shm_ = SharedMemoryHandle(
-      OpenFileMapping(access, false, name_.empty() ? nullptr : name_.c_str()),
+      OpenFileMapping(access, false, name_.empty() ? nullptr : AsWString(name_).c_str()),
       0u, UnguessableToken::Create());
   if (!shm_.IsValid())
     return false;

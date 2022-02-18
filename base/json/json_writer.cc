@@ -74,7 +74,7 @@ bool JSONWriter::BuildJSONString(const Value& node, size_t depth) {
       int value;
       bool result = node.GetAsInteger(&value);
       DCHECK(result);
-      json_string_->append(IntToString(value));
+      json_string_->append(NumberToString(value));
       return result;
     }
 
@@ -86,7 +86,7 @@ bool JSONWriter::BuildJSONString(const Value& node, size_t depth) {
           value <= std::numeric_limits<int64_t>::max() &&
           value >= std::numeric_limits<int64_t>::min() &&
           std::floor(value) == value) {
-        json_string_->append(Int64ToString(static_cast<int64_t>(value)));
+        json_string_->append(NumberToString(static_cast<int64_t>(value)));
         return result;
       }
       std::string real = NumberToString(value);

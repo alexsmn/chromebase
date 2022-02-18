@@ -9,6 +9,7 @@
 
 #include "base/files/file_path.h"
 #include "base/logging.h"
+#include "base/strings/string_util.h"
 #include "base/threading/thread_restrictions.h"
 #include "base/win/resource_util.h"
 
@@ -90,110 +91,102 @@ FileVersionInfo* FileVersionInfo::CreateFileVersionInfo(
 }
 
 base::string16 FileVersionInfoWin::company_name() {
-  return GetStringValue(L"CompanyName");
+  return GetStringValue(u"CompanyName");
 }
 
 base::string16 FileVersionInfoWin::company_short_name() {
-  return GetStringValue(L"CompanyShortName");
+  return GetStringValue(u"CompanyShortName");
 }
 
 base::string16 FileVersionInfoWin::internal_name() {
-  return GetStringValue(L"InternalName");
+  return GetStringValue(u"InternalName");
 }
 
 base::string16 FileVersionInfoWin::product_name() {
-  return GetStringValue(L"ProductName");
+  return GetStringValue(u"ProductName");
 }
 
 base::string16 FileVersionInfoWin::product_short_name() {
-  return GetStringValue(L"ProductShortName");
+  return GetStringValue(u"ProductShortName");
 }
 
 base::string16 FileVersionInfoWin::comments() {
-  return GetStringValue(L"Comments");
+  return GetStringValue(u"Comments");
 }
 
 base::string16 FileVersionInfoWin::legal_copyright() {
-  return GetStringValue(L"LegalCopyright");
+  return GetStringValue(u"LegalCopyright");
 }
 
 base::string16 FileVersionInfoWin::product_version() {
-  return GetStringValue(L"ProductVersion");
+  return GetStringValue(u"ProductVersion");
 }
 
 base::string16 FileVersionInfoWin::file_description() {
-  return GetStringValue(L"FileDescription");
+  return GetStringValue(u"FileDescription");
 }
 
 base::string16 FileVersionInfoWin::legal_trademarks() {
-  return GetStringValue(L"LegalTrademarks");
+  return GetStringValue(u"LegalTrademarks");
 }
 
 base::string16 FileVersionInfoWin::private_build() {
-  return GetStringValue(L"PrivateBuild");
+  return GetStringValue(u"PrivateBuild");
 }
 
 base::string16 FileVersionInfoWin::file_version() {
-  return GetStringValue(L"FileVersion");
+  return GetStringValue(u"FileVersion");
 }
 
 base::string16 FileVersionInfoWin::original_filename() {
-  return GetStringValue(L"OriginalFilename");
+  return GetStringValue(u"OriginalFilename");
 }
 
 base::string16 FileVersionInfoWin::special_build() {
-  return GetStringValue(L"SpecialBuild");
+  return GetStringValue(u"SpecialBuild");
 }
 
 base::string16 FileVersionInfoWin::last_change() {
-  return GetStringValue(L"LastChange");
+  return GetStringValue(u"LastChange");
 }
 
 bool FileVersionInfoWin::is_official_build() {
-  return (GetStringValue(L"Official Build").compare(L"1") == 0);
+  return (GetStringValue(u"Official Build").compare(u"1") == 0);
 }
 
-bool FileVersionInfoWin::GetValue(const wchar_t* name,
-                                  std::wstring* value_str) {
-  WORD lang_codepage[8];
-  size_t i = 0;
-  // Use the language and codepage from the DLL.
-  lang_codepage[i++] = language_;
-  lang_codepage[i++] = code_page_;
-  // Use the default language and codepage from the DLL.
-  lang_codepage[i++] = ::GetUserDefaultLangID();
-  lang_codepage[i++] = code_page_;
-  // Use the language from the DLL and Latin codepage (most common).
-  lang_codepage[i++] = language_;
-  lang_codepage[i++] = 1252;
-  // Use the default language and Latin codepage (most common).
-  lang_codepage[i++] = ::GetUserDefaultLangID();
-  lang_codepage[i++] = 1252;
+bool FileVersionInfoWin::GetValue(const char16_t* name,
+                                  std::u16string* value) const {
+  const struct LanguageAndCodePage lang_codepages[] = {
+      // Use the language and codepage from the DLL.
+      {language_, code_page_},
+      // Use the default language and codepage from the DLL.
+      {::GetUserDefaultLangID(), code_page_},
+      // Use the language from the DLL and Latin codepage (most common).
+      {language_, 1252},
+      // Use the default language and Latin codepage (most common).
+      {::GetUserDefaultLangID(), 1252},
+  };
 
-  i = 0;
-  while (i < arraysize(lang_codepage)) {
+  for (const auto& lang_codepage : lang_codepages) {
     wchar_t sub_block[MAX_PATH];
-    WORD language = lang_codepage[i++];
-    WORD code_page = lang_codepage[i++];
     _snwprintf_s(sub_block, MAX_PATH, MAX_PATH,
-                 L"\\StringFileInfo\\%04x%04x\\%ls", language, code_page, name);
-    LPVOID value = NULL;
+                 L"\\StringFileInfo\\%04x%04x\\%ls", lang_codepage.language,
+                 lang_codepage.code_page, base::as_wcstr(name));
+    LPVOID value_ptr = nullptr;
     uint32_t size;
-    BOOL r = ::VerQueryValue(data_, sub_block, &value, &size);
-    if (r && value) {
-      value_str->assign(static_cast<wchar_t*>(value));
+    BOOL r = ::VerQueryValue(data_, sub_block, &value_ptr, &size);
+    if (r && value_ptr && size) {
+      value->assign(static_cast<char16_t*>(value_ptr), size - 1);
       return true;
     }
   }
   return false;
 }
 
-std::wstring FileVersionInfoWin::GetStringValue(const wchar_t* name) {
-  std::wstring str;
-  if (GetValue(name, &str))
-    return str;
-  else
-    return L"";
+std::u16string FileVersionInfoWin::GetStringValue(const char16_t* name) const {
+  std::u16string str;
+  GetValue(name, &str);
+  return str;
 }
 
 FileVersionInfoWin::FileVersionInfoWin(std::vector<uint8_t>&& data,

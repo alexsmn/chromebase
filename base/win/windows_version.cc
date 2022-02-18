@@ -253,9 +253,9 @@ std::string OSInfo::processor_model_name() {
     const wchar_t kProcessorNameString[] =
         L"HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0";
     base::win::RegKey key(HKEY_LOCAL_MACHINE, kProcessorNameString, KEY_READ);
-    string16 value;
+    std::wstring value;
     key.ReadValue(L"ProcessorNameString", &value);
-    processor_model_name_ = UTF16ToUTF8(value);
+    processor_model_name_ = WideToUTF8(value);
   }
   return processor_model_name_;
 }

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 
+#include "base/containers/contains.h"
 #include "base/logging.h"
 #include "base/stl_util.h"
 
@@ -36,7 +37,7 @@ SchedulerWorker* SchedulerWorkerStack::Peek() const {
 }
 
 bool SchedulerWorkerStack::Contains(const SchedulerWorker* worker) const {
-  return ContainsValue(stack_, worker);
+  return base::Contains(stack_, worker);
 }
 
 void SchedulerWorkerStack::Remove(const SchedulerWorker* worker) {

@@ -146,7 +146,7 @@ class BASE_EXPORT RegKey {
 
   // Recursively deletes a key and all of its subkeys.
   static LONG RegDelRecurse(HKEY root_key,
-                            const std::wstring& name,
+                            const wchar_t* name,
                             REGSAM access);
 
   HKEY key_;  // The registry key being iterated.

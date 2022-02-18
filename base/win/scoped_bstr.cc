@@ -7,13 +7,36 @@
 #include <stdint.h>
 
 #include "base/logging.h"
+#include "base/numerics/safe_conversions.h"
+#include "base/process/memory.h"
+#include "base/strings/string_piece.h"
 
 namespace base {
 namespace win {
 
-ScopedBstr::ScopedBstr(const char16* non_bstr)
-    : bstr_(SysAllocString(non_bstr)) {
+namespace {
+
+BSTR AllocBstrOrDie(WStringPiece non_bstr) {
+  BSTR result = ::SysAllocStringLen(non_bstr.data(),
+                                    checked_cast<UINT>(non_bstr.length()));
+  if (!result) {
+    base::TerminateBecauseOutOfMemory((non_bstr.length() + 1) *
+                                      sizeof(wchar_t));
+  }
+  return result;
 }
+
+BSTR AllocBstrBytesOrDie(size_t bytes) {
+  BSTR result = ::SysAllocStringByteLen(nullptr, checked_cast<UINT>(bytes));
+  if (!result)
+    base::TerminateBecauseOutOfMemory(bytes + sizeof(wchar_t));
+  return result;
+}
+
+}  // namespace
+
+ScopedBstr::ScopedBstr(WStringPiece non_bstr)
+    : bstr_(AllocBstrOrDie(non_bstr)) {}
 
 ScopedBstr::~ScopedBstr() {
   static_assert(sizeof(ScopedBstr) == sizeof(BSTR), "ScopedBstrSize");
@@ -45,8 +68,8 @@ BSTR* ScopedBstr::Receive() {
   return &bstr_;
 }
 
-BSTR ScopedBstr::Allocate(const char16* str) {
-  Reset(SysAllocString(str));
+BSTR ScopedBstr::Allocate(WStringPiece str) {
+  Reset(AllocBstrOrDie(str));
   return bstr_;
 }
 

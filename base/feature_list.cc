@@ -113,7 +113,7 @@ void FeatureList::InitializeFromSharedMemory(
     if (!entry->GetFeatureAndTrialName(&feature_name, &trial_name))
       continue;
 
-    FieldTrial* trial = FieldTrialList::Find(trial_name.as_string());
+    FieldTrial* trial = FieldTrialList::Find(std::string{trial_name});
     RegisterOverride(feature_name, override_state, trial);
   }
 }
@@ -150,7 +150,7 @@ void FeatureList::RegisterFieldTrialOverride(const std::string& feature_name,
                                              OverrideState override_state,
                                              FieldTrial* field_trial) {
   DCHECK(field_trial);
-  DCHECK(!ContainsKey(overrides_, feature_name) ||
+  DCHECK(!Contains(overrides_, feature_name) ||
          !overrides_.find(feature_name)->second.field_trial)
       << "Feature " << feature_name
       << " has conflicting field trial overrides: "
@@ -347,8 +347,8 @@ void FeatureList::RegisterOverridesFromCommandLine(
     // this splits off the field trial name and associates it with the override.
     std::string::size_type pos = feature_name.find('<');
     if (pos != std::string::npos) {
-      feature_name.set(value.data(), pos);
-      trial = base::FieldTrialList::Find(value.substr(pos + 1).as_string());
+      feature_name = {value.data(), pos};
+      trial = base::FieldTrialList::Find(std::string{value.substr(pos + 1)});
     }
 
     RegisterOverride(feature_name, overridden_state, trial);
@@ -363,7 +363,7 @@ void FeatureList::RegisterOverride(StringPiece feature_name,
     DCHECK(IsValidFeatureOrFieldTrialName(field_trial->trial_name()))
         << field_trial->trial_name();
   }
-  if (feature_name.starts_with("*")) {
+  if (StartsWith(feature_name, "*")) {
     feature_name = feature_name.substr(1);
     overridden_state = OVERRIDE_USE_DEFAULT;
   }
@@ -372,7 +372,7 @@ void FeatureList::RegisterOverride(StringPiece feature_name,
   // one already exists for the key. Thus, only the first override for a given
   // feature name takes effect.
   overrides_.insert(std::make_pair(
-      feature_name.as_string(), OverrideEntry(overridden_state, field_trial)));
+      std::string{feature_name}, OverrideEntry(overridden_state, field_trial)));
 }
 
 void FeatureList::GetFeatureOverridesImpl(std::string* enable_overrides,

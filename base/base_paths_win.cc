@@ -142,7 +142,7 @@ bool PathProviderWin(int key, FilePath* result) {
                                       &path_buf)))
         return false;
 
-      cur = FilePath(string16(path_buf));
+      cur = FilePath(std::wstring(path_buf));
       break;
     }
     case base::DIR_USER_DESKTOP:

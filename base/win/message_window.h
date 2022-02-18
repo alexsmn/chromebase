@@ -38,13 +38,13 @@ class BASE_EXPORT MessageWindow {
 
   // Same as Create() but assigns the name to the created window.
   bool CreateNamed(MessageCallback message_callback,
-                   const string16& window_name);
+                   const std::wstring& window_name);
 
   HWND hwnd() const { return window_; }
 
   // Retrieves a handle of the first message-only window with matching
   // |window_name|.
-  static HWND FindWindow(const string16& window_name);
+  static HWND FindWindow(const std::wstring& window_name);
 
  private:
   // Give |WindowClass| access to WindowProc().

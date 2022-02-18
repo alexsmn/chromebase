@@ -471,7 +471,7 @@ void PersistentMemoryAllocator::CreateTrackingHistograms(
     base::StringPiece name) {
   if (name.empty() || readonly_)
     return;
-  std::string name_string = name.as_string();
+  std::string name_string = std::string{name};
 
 #if 0
   // This histogram wasn't being used so has been disabled. It is left here

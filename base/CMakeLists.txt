@@ -1,3 +1,5 @@
+add_subdirectory(third_party/double_conversion)
+
 set(BASE_SOURCES
   "allocator/allocator_extension.h"
   "allocator/partition_allocator/address_space_randomization.cc"
@@ -516,6 +518,11 @@ IF(WIN32)
     "process/process_win.cc"
     "rand_util_win.cc"
     "scoped_clear_last_error_win.cc"
+    "strings/strcat_win.cc"
+    "strings/strcat_win.h"
+    "strings/string_split_win.cc"
+    "strings/string_split_win.h"
+    "strings/string_util_win.cc"
     "strings/string_util_win.h"
     "strings/sys_string_conversions_win.cc"
     "sync_socket_win.cc"
@@ -667,17 +674,19 @@ target_include_directories(base PUBLIC
   ${GTEST_INCLUDE_DIRS}
 )
 
+target_link_libraries(base PUBLIC double_conversion)
+
 target_compile_features(base PUBLIC cxx_std_17)
 
 target_compile_definitions(base PRIVATE -DBASE_IMPLEMENTATION)
 
 target_compile_definitions(base PUBLIC
-  -DARCH_CPU_X86
-  -DARCH_CPU_X86_FAMILY
+  ARCH_CPU_X86
+  ARCH_CPU_X86_FAMILY
 )
 
 if(BUILD_SHARED_LIBS)
-  target_compile_definitions(base PUBLIC -DCOMPONENT_BUILD)
+  target_compile_definitions(base PUBLIC COMPONENT_BUILD)
 endif()
 
 if(WIN32)

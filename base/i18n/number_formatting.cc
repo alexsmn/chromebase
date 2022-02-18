@@ -82,7 +82,7 @@ string16 FormatDouble(double number, int fractional_digits) {
 
 string16 FormatPercent(int number) {
   return i18n::MessageFormatter::FormatWithNumberedArgs(
-      ASCIIToUTF16("{0,number,percent}"), static_cast<double>(number) / 100.0);
+      u"{0,number,percent}", static_cast<double>(number) / 100.0);
 }
 
 namespace testing {

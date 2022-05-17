@@ -28,7 +28,7 @@ void BASE_EXPORT LogErrorNotReached(const char* file, int line);
                                         PRETTY_FUNCTION)     \
       .stream()
 #else
-#define NOTIMPLEMENTED() EAT_CHECK_STREAM_PARAMS()
+#define NOTIMPLEMENTED() EAT_CHECK_STREAM_PARAMS(true)
 #endif
 
 #define NOTIMPLEMENTED_LOG_ONCE()    \

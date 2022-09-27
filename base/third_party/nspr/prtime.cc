@@ -71,6 +71,7 @@
 #include "base/third_party/nspr/prtime.h"
 #include "build/build_config.h"
 
+#include <cstring>
 #include <errno.h>  /* for EINVAL */
 #include <time.h>
 

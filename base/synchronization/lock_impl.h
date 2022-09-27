@@ -13,6 +13,7 @@
 #if defined(OS_WIN)
 #include "base/win/windows_types.h"
 #elif defined(OS_POSIX) || defined(OS_FUCHSIA)
+#include <cstring>
 #include <errno.h>
 #include <pthread.h>
 #endif

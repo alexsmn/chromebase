@@ -4,6 +4,8 @@
 
 #include "base/metrics/metrics_hashes.h"
 
+#include <cstring>
+
 #include "base/logging.h"
 #include "base/md5.h"
 #include "base/sys_byteorder.h"

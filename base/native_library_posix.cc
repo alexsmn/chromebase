@@ -60,7 +60,7 @@ void* GetFunctionPointerFromNativeLibrary(NativeLibrary library,
 
 std::string GetNativeLibraryName(StringPiece name) {
   DCHECK(IsStringASCII(name));
-  return "lib" + name.as_string() + ".so";
+  return "lib" + std::string{name} + ".so";
 }
 
 std::string GetLoadableModuleName(StringPiece name) {

@@ -151,8 +151,7 @@ class FilePathWatcherImpl : public FilePathWatcher::PlatformDelegate {
   //   - Only if the target being watched is a symbolic link.
   struct WatchEntry {
     explicit WatchEntry(const FilePath::StringType& dirname)
-        : watch(InotifyReader::kInvalidWatch),
-          subdir(dirname) {}
+        : watch(InotifyReader::kInvalidWatch), subdir(dirname) {}
 
     InotifyReader::Watch watch;
     FilePath::StringType subdir;
@@ -289,8 +288,8 @@ bool InotifyReader::StartThread() {
   return PlatformThread::CreateNonJoinable(0, &thread_delegate_);
 }
 
-InotifyReader::Watch InotifyReader::AddWatch(
-    const FilePath& path, FilePathWatcherImpl* watcher) {
+InotifyReader::Watch InotifyReader::AddWatch(const FilePath& path,
+                                             FilePathWatcherImpl* watcher) {
   if (!valid_)
     return kInvalidWatch;
 
@@ -298,8 +297,7 @@ InotifyReader::Watch InotifyReader::AddWatch(
 
   Watch watch = inotify_add_watch(inotify_fd_, path.value().c_str(),
                                   IN_ATTRIB | IN_CREATE | IN_DELETE |
-                                  IN_CLOSE_WRITE | IN_MOVE |
-                                  IN_ONLYDIR);
+                                      IN_CLOSE_WRITE | IN_MOVE | IN_ONLYDIR);
 
   if (watch == kInvalidWatch)
     return kInvalidWatch;
@@ -331,13 +329,10 @@ void InotifyReader::OnInotifyEvent(const inotify_event* event) {
   AutoLock auto_lock(lock_);
 
   for (WatcherSet::iterator watcher = watchers_[event->wd].begin();
-       watcher != watchers_[event->wd].end();
-       ++watcher) {
-    (*watcher)->OnFilePathChanged(event->wd,
-                                  child,
-                                  event->mask & (IN_CREATE | IN_MOVED_TO),
-                                  event->mask & (IN_DELETE | IN_MOVED_FROM),
-                                  event->mask & IN_ISDIR);
+       watcher != watchers_[event->wd].end(); ++watcher) {
+    (*watcher)->OnFilePathChanged(
+        event->wd, child, event->mask & (IN_CREATE | IN_MOVED_TO),
+        event->mask & (IN_DELETE | IN_MOVED_FROM), event->mask & IN_ISDIR);
   }
 }
 
@@ -386,10 +381,9 @@ void FilePathWatcherImpl::OnFilePathChangedOnOriginSequence(
       continue;
 
     // Check whether a path component of |target_| changed.
-    bool change_on_target_path =
-        child.empty() ||
-        (child == watch_entry.linkname) ||
-        (child == watch_entry.subdir);
+    bool change_on_target_path = child.empty() ||
+                                 (child == watch_entry.linkname) ||
+                                 (child == watch_entry.subdir);
 
     // Check if the change references |target_| or a direct child of |target_|.
     bool target_changed;
@@ -398,8 +392,8 @@ void FilePathWatcherImpl::OnFilePathChangedOnOriginSequence(
       // |target_| = "/path/to/foo", this is for "foo". Here, check either:
       // - the target has no symlink: it is the target and it changed.
       // - the target has a symlink, and it matches |child|.
-      target_changed = (watch_entry.linkname.empty() ||
-                        child == watch_entry.linkname);
+      target_changed =
+          (watch_entry.linkname.empty() || child == watch_entry.linkname);
     } else {
       // The fired watch is for a WatchEntry with a subdir. Thus for a given
       // |target_| = "/path/to/foo", this is for {"/", "/path", "/path/to"}.
@@ -435,8 +429,7 @@ void FilePathWatcherImpl::OnFilePathChangedOnOriginSequence(
     //    disappears in this case.
     //  - One of the parent directories appears. The event corresponding to
     //    the target appearing might have been missed in this case, so recheck.
-    if (target_changed ||
-        (change_on_target_path && deleted) ||
+    if (target_changed || (change_on_target_path && deleted) ||
         (change_on_target_path && created && PathExists(target_))) {
       if (!did_update) {
         UpdateRecursiveWatches(fired_watch, is_dir);
@@ -447,7 +440,7 @@ void FilePathWatcherImpl::OnFilePathChangedOnOriginSequence(
     }
   }
 
-  if (ContainsKey(recursive_paths_by_watch_, fired_watch)) {
+  if (Contains(recursive_paths_by_watch_, fired_watch)) {
     if (!did_update)
       UpdateRecursiveWatches(fired_watch, is_dir);
     callback_.Run(target_, false /* error */);
@@ -539,7 +532,7 @@ void FilePathWatcherImpl::UpdateRecursiveWatches(
 
   // Check to see if this is a forced update or if some component of |target_|
   // has changed. For these cases, redo the watches for |target_| and below.
-  if (!ContainsKey(recursive_paths_by_watch_, fired_watch) &&
+  if (!Contains(recursive_paths_by_watch_, fired_watch) &&
       fired_watch != watches_.back().watch) {
     UpdateRecursiveWatchesForPath(target_);
     return;
@@ -549,10 +542,9 @@ void FilePathWatcherImpl::UpdateRecursiveWatches(
   if (!is_dir)
     return;
 
-  const FilePath& changed_dir =
-      ContainsKey(recursive_paths_by_watch_, fired_watch) ?
-      recursive_paths_by_watch_[fired_watch] :
-      target_;
+  const FilePath& changed_dir = Contains(recursive_paths_by_watch_, fired_watch)
+                                    ? recursive_paths_by_watch_[fired_watch]
+                                    : target_;
 
   std::map<FilePath, InotifyReader::Watch>::iterator start_it =
       recursive_watches_by_path_.lower_bound(changed_dir);
@@ -577,15 +569,13 @@ void FilePathWatcherImpl::UpdateRecursiveWatchesForPath(const FilePath& path) {
   // rather than followed. Following symlinks can easily lead to the undesirable
   // situation where the entire file system is being watched.
   FileEnumerator enumerator(
-      path,
-      true /* recursive enumeration */,
+      path, true /* recursive enumeration */,
       FileEnumerator::DIRECTORIES | FileEnumerator::SHOW_SYM_LINKS);
-  for (FilePath current = enumerator.Next();
-       !current.empty();
+  for (FilePath current = enumerator.Next(); !current.empty();
        current = enumerator.Next()) {
     DCHECK(enumerator.GetInfo().IsDirectory());
 
-    if (!ContainsKey(recursive_watches_by_path_, current)) {
+    if (!Contains(recursive_watches_by_path_, current)) {
       // Add new watches.
       InotifyReader::Watch watch =
           g_inotify_reader.Get().AddWatch(current, this);
@@ -615,8 +605,8 @@ void FilePathWatcherImpl::TrackWatchForRecursion(InotifyReader::Watch watch,
   if (watch == InotifyReader::kInvalidWatch)
     return;
 
-  DCHECK(!ContainsKey(recursive_paths_by_watch_, watch));
-  DCHECK(!ContainsKey(recursive_watches_by_path_, path));
+  DCHECK(!Contains(recursive_paths_by_watch_, watch));
+  DCHECK(!Contains(recursive_watches_by_path_, path));
   recursive_paths_by_watch_[watch] = path;
   recursive_watches_by_path_[path] = watch;
 }
@@ -652,7 +642,7 @@ void FilePathWatcherImpl::AddWatchForBrokenSymlink(const FilePath& path,
     // TODO(craig) Symlinks only work if the parent directory for the target
     // exist. Ideally we should make sure we've watched all the components of
     // the symlink path for changes. See crbug.com/91561 for details.
-    DPLOG(WARNING) << "Watch failed for "  << link.DirName().value();
+    DPLOG(WARNING) << "Watch failed for " << link.DirName().value();
     return;
   }
   watch_entry->watch = watch;

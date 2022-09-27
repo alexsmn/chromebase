@@ -225,6 +225,8 @@ set(BASE_SOURCES
   "power_monitor/power_monitor_source.cc"
   "power_monitor/power_monitor_source.h"
   "power_monitor/power_observer.h"
+  "process/environment_internal.cc"
+  "process/environment_internal.h"
   "process/kill.cc"
   "process/kill.h"
   "process/launch.cc"
@@ -732,7 +734,7 @@ else()
     -DARCH_CPU_64_BITS
     -DOS_POSIX
     -DOS_LINUX
-    -DWCHAR_T_IS_UTF16
+    -DWCHAR_T_IS_UTF32
   )
 
   target_link_libraries(base PUBLIC atomic dynamic_annotations libevent)

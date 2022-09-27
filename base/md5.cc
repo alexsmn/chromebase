@@ -23,6 +23,7 @@
 
 #include "base/md5.h"
 
+#include <cstring>
 #include <stddef.h>
 
 namespace {

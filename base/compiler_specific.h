@@ -7,6 +7,13 @@
 
 #include "build/build_config.h"
 
+#if defined(COMPILER_MSVC)
+// For _Printf_format_string_.
+#include <sal.h>
+#else
+#define _Printf_format_string_
+#endif
+
 // This is a wrapper around `__has_cpp_attribute`, which can be used to test for
 // the presence of an attribute. In case the compiler does not support this
 // macro it will simply evaluate to 0.

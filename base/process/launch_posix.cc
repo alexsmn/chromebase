@@ -35,6 +35,7 @@
 #include "base/logging.h"
 #include "base/metrics/histogram_macros.h"
 #include "base/posix/eintr_wrapper.h"
+#include "base/process/environment_internal.h"
 #include "base/process/process.h"
 #include "base/process/process_metrics.h"
 #include "base/strings/stringprintf.h"
@@ -327,7 +328,7 @@ Process LaunchProcess(const std::vector<std::string>& argv,
   if (options.clear_environ)
     old_environ = &empty_environ;
   if (!options.environ.empty())
-    new_environ = AlterEnvironment(old_environ, options.environ);
+    new_environ = internal::AlterEnvironment(old_environ, options.environ);
 
   sigset_t full_sigset;
   sigfillset(&full_sigset);

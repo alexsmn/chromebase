@@ -4,6 +4,7 @@
 
 #include "base/sys_info.h"
 
+#include <cstring>
 #include <stddef.h>
 #include <stdint.h>
 

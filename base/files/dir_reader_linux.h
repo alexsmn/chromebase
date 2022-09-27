@@ -5,6 +5,7 @@
 #ifndef BASE_FILES_DIR_READER_LINUX_H_
 #define BASE_FILES_DIR_READER_LINUX_H_
 
+#include <cstring>
 #include <errno.h>
 #include <fcntl.h>
 #include <stddef.h>

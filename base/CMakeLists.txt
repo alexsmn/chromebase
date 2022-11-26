@@ -14,7 +14,7 @@ set(BASE_SOURCES
   "atomic_sequence_num.h"
   "atomicops.h"
   "atomicops_internals_atomicword_compat.h"
-  "atomicops_internals_x86_msvc.h"
+  "atomicops_internals_portable.h"
   "auto_reset.h"
   "barrier_closure.cc"
   "barrier_closure.h"
@@ -678,7 +678,7 @@ target_include_directories(base PUBLIC
 
 target_link_libraries(base PUBLIC double_conversion)
 
-target_compile_features(base PUBLIC cxx_std_17)
+target_compile_features(base PUBLIC cxx_std_20)
 
 target_compile_definitions(base PRIVATE -DBASE_IMPLEMENTATION)
 

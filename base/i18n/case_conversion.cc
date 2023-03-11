@@ -9,9 +9,9 @@
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/string16.h"
 #include "base/strings/string_util.h"
-#include "icu/source/common/unicode/uchar.h"
-#include "icu/source/common/unicode/unistr.h"
-#include "icu/source/common/unicode/ustring.h"
+#include "unicode/uchar.h"
+#include "unicode/unistr.h"
+#include "unicode/ustring.h"
 
 namespace base {
 namespace i18n {

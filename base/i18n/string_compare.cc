@@ -6,7 +6,7 @@
 
 #include "base/logging.h"
 #include "base/strings/utf_string_conversions.h"
-#include "icu/source/common/unicode/unistr.h"
+#include "unicode/unistr.h"
 
 namespace base {
 namespace i18n {

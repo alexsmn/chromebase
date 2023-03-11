@@ -7,7 +7,7 @@
 #include "base/i18n/string_search.h"
 #include "base/logging.h"
 
-#include "icu/source/i18n/unicode/usearch.h"
+#include "unicode/usearch.h"
 
 namespace base {
 namespace i18n {

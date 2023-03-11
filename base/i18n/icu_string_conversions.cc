@@ -13,11 +13,11 @@
 #include "base/logging.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
-#include "icu/source/common/unicode/normalizer2.h"
-#include "icu/source/common/unicode/ucnv.h"
-#include "icu/source/common/unicode/ucnv_cb.h"
-#include "icu/source/common/unicode/ucnv_err.h"
-#include "icu/source/common/unicode/ustring.h"
+#include "unicode/normalizer2.h"
+#include "unicode/ucnv.h"
+#include "unicode/ucnv_cb.h"
+#include "unicode/ucnv_err.h"
+#include "unicode/ustring.h"
 
 namespace base {
 

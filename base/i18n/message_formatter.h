@@ -14,7 +14,7 @@
 #include "base/macros.h"
 #include "base/strings/string16.h"
 #include "base/strings/string_piece.h"
-#include "icu/source/common/unicode/uversion.h"
+#include "unicode/uversion.h"
 
 U_NAMESPACE_BEGIN
 class Formattable;

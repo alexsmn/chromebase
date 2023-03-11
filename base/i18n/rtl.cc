@@ -19,10 +19,10 @@
 #include "base/strings/sys_string_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "build/build_config.h"
-#include "icu/source/common/unicode/locid.h"
-#include "icu/source/common/unicode/uchar.h"
-#include "icu/source/common/unicode/uscript.h"
-#include "icu/source/i18n/unicode/coll.h"
+#include "unicode/locid.h"
+#include "unicode/uchar.h"
+#include "unicode/uscript.h"
+#include "unicode/coll.h"
 
 #if defined(OS_IOS)
 #include "base/debug/crash_logging.h"

@@ -20,8 +20,8 @@
 #include "base/strings/sys_string_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "build/build_config.h"
-#include "icu/source/common/unicode/uniset.h"
-#include "icu/source/i18n/unicode/coll.h"
+#include "unicode/uniset.h"
+#include "unicode/coll.h"
 
 namespace base {
 namespace i18n {

@@ -6,11 +6,11 @@
 #define BASE_I18N_UNICODESTRING_H_
 
 #include "base/strings/string16.h"
-#include "icu/source/common/unicode/unistr.h"
-#include "icu/source/common/unicode/uvernum.h"
+#include "unicode/unistr.h"
+#include "unicode/uvernum.h"
 
 #if U_ICU_VERSION_MAJOR_NUM >= 59
-#include "icu/source/common/unicode/char16ptr.h"
+#include "unicode/char16ptr.h"
 #endif
 
 namespace base {

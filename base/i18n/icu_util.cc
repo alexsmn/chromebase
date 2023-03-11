@@ -18,10 +18,10 @@
 #include "base/strings/string_util.h"
 #include "base/strings/sys_string_conversions.h"
 #include "build/build_config.h"
-#include "icu/source/common/unicode/putil.h"
-#include "icu/source/common/unicode/udata.h"
+#include "unicode/putil.h"
+#include "unicode/udata.h"
 #if (defined(OS_LINUX) && !defined(OS_CHROMEOS)) || defined(OS_ANDROID)
-#include "icu/source/i18n/unicode/timezone.h"
+#include "unicode/timezone.h"
 #endif
 
 #if defined(OS_ANDROID)

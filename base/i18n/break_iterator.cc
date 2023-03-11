@@ -7,9 +7,9 @@
 #include <stdint.h>
 
 #include "base/logging.h"
-#include "icu/source/common/unicode/ubrk.h"
-#include "icu/source/common/unicode/uchar.h"
-#include "icu/source/common/unicode/ustring.h"
+#include "unicode/ubrk.h"
+#include "unicode/uchar.h"
+#include "unicode/ustring.h"
 
 namespace base {
 namespace i18n {

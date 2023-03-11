@@ -16,8 +16,8 @@
 #include "base/strings/string_util.h"
 #include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
-#include "icu/source/common/unicode/ustring.h"
-#include "icu/source/i18n/unicode/numfmt.h"
+#include "unicode/ustring.h"
+#include "unicode/numfmt.h"
 
 namespace base {
 

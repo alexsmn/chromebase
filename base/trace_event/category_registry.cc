@@ -23,7 +23,8 @@ constexpr size_t kMaxCategories = 200;
 const int kNumBuiltinCategories = 4;
 
 // |g_categories| might end up causing creating dynamic initializers if not POD.
-static_assert(std::is_pod<TraceCategory>::value, "TraceCategory must be POD");
+static_assert(std::is_standard_layout_v<TraceCategory> &&
+  std::is_trivial_v<TraceCategory>, "TraceCategory must be POD");
 
 // These entries must be kept consistent with the kCategory* consts below.
 TraceCategory g_categories[kMaxCategories] = {

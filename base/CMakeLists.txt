@@ -671,18 +671,27 @@ endif()
 
 add_library(base ${BASE_SOURCES})
 
+if(NOT GTEST_FOUND)
+  find_package(GTest REQUIRED)
+endif()
+
+get_target_property(CTEST_INCLUDE_DIRS GTest::gtest INTERFACE_INCLUDE_DIRECTORIES)
+
+if (NOT CTEST_INCLUDE_DIRS)
+  message(FATAL_ERROR "CTEST_INCLUDE_DIRS is not set. ChromeBase cannot build." )
+endif()
+
 target_include_directories(base PUBLIC
   ".."
-  ${GTEST_INCLUDE_DIRS}
+  ${CTEST_INCLUDE_DIRS}
 )
 
 target_link_libraries(base PUBLIC double_conversion)
 
 target_compile_features(base PUBLIC cxx_std_20)
 
-target_compile_definitions(base PRIVATE -DBASE_IMPLEMENTATION)
-
 target_compile_definitions(base PUBLIC
+  BASE_IMPLEMENTATION
   ARCH_CPU_X86
   ARCH_CPU_X86_FAMILY
 )

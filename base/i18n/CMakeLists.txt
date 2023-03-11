@@ -37,4 +37,7 @@ if(BUILD_SHARED_LIBS)
   target_compile_definitions(base_i18n PUBLIC -DCOMPONENT_BUILD)
 endif()
 
-target_link_libraries(base_i18n PUBLIC base icu)
+target_link_libraries(base_i18n PUBLIC base)
+
+find_package(ICU REQUIRED COMPONENTS i18n)
+target_link_libraries(base_i18n PUBLIC ICU::i18n)

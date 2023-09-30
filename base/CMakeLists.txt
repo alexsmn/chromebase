@@ -493,6 +493,8 @@ IF(WIN32)
     "base_paths_win.cc"
     "base_paths_win.h"
     "debug/debugger_win.cc"
+    "debug/gdi_debug_util_win.cc"
+    "debug/gdi_debug_util_win.h"
     "debug/stack_trace_win.cc"
     "file_version_info_win.cc"
     "file_version_info_win.h"
@@ -670,6 +672,7 @@ else()
 endif()
 
 add_library(base ${BASE_SOURCES})
+add_library(ChromiumBase::base ALIAS base)
 
 if(NOT GTEST_FOUND)
   find_package(GTest REQUIRED)
@@ -702,7 +705,6 @@ endif()
 
 if(WIN32)
   target_compile_definitions(base PUBLIC
-    ARCH_CPU_32_BITS
     COMPILER_MSVC
     NACL_TC_REV
     NOMINMAX
@@ -732,6 +734,7 @@ if(WIN32)
     /wd4996 # no deprecated
     /wd4244 # 'conversion' conversion from 'type1' to 'type2', possible loss of data
     /wd4838 # conversion from 'type_1' to 'type_2' requires a narrowing conversion
+    /wd4312 # 'type cast' : conversion from 'type_1' to 'type_2' of greater size
   )
 
   target_compile_options(base PUBLIC
@@ -740,13 +743,18 @@ if(WIN32)
 
 else()
   target_compile_definitions(base PUBLIC
-    -DARCH_CPU_64_BITS
-    -DOS_POSIX
-    -DOS_LINUX
-    -DWCHAR_T_IS_UTF32
+    OS_POSIX
+    OS_LINUX
+    WCHAR_T_IS_UTF32
   )
 
   target_link_libraries(base PUBLIC atomic dynamic_annotations libevent)
+endif()
+
+if(CMAKE_SIZEOF_VOID_P EQUAL 8)
+  target_compile_definitions(base PUBLIC ARCH_CPU_X86_64 ARCH_CPU_64_BITS)
+else()
+  target_compile_definitions(base PUBLIC ARCH_CPU_32_BITS)
 endif()
 
 add_subdirectory(i18n)

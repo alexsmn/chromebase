@@ -524,6 +524,8 @@ IF(WIN32)
     "scoped_clear_last_error_win.cc"
     "strings/strcat_win.cc"
     "strings/strcat_win.h"
+    "strings/string_number_conversions_win.cc"
+    "strings/string_number_conversions_win.h"
     "strings/string_split_win.cc"
     "strings/string_split_win.h"
     "strings/string_util_win.cc"
@@ -689,7 +691,7 @@ target_include_directories(base PUBLIC
   ${CTEST_INCLUDE_DIRS}
 )
 
-target_link_libraries(base PUBLIC double_conversion)
+target_link_libraries(base PRIVATE double_conversion)
 
 target_compile_features(base PUBLIC cxx_std_20)
 

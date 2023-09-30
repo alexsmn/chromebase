@@ -40,4 +40,4 @@ endif()
 target_link_libraries(base_i18n PUBLIC base)
 
 find_package(ICU REQUIRED COMPONENTS i18n)
-target_link_libraries(base_i18n PUBLIC ICU::i18n)
+target_link_libraries(base_i18n PRIVATE ICU::i18n)

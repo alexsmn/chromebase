@@ -714,8 +714,9 @@ if(WIN32)
     UNICODE
     WCHAR_T_IS_UTF16
     WIN32_LEAN_AND_MEAN
-    WINVER=0x0601
-    _WIN32_WINNT=0x0601
+    # Must be coherent to Vcpkg triplet definitions.
+    WINVER=0x0602
+    _WIN32_WINNT=0x0602
   )
 
   target_link_libraries(base PUBLIC

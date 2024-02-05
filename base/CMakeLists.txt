@@ -1,13 +1,8 @@
 add_subdirectory(third_party/double_conversion)
+add_subdirectory(allocator/partition_allocator/src/partition_alloc)
 
 set(BASE_SOURCES
   "allocator/allocator_extension.h"
-  "allocator/partition_allocator/address_space_randomization.cc"
-  "allocator/partition_allocator/address_space_randomization.h"
-  "allocator/partition_allocator/page_allocator.cc"
-  "allocator/partition_allocator/page_allocator.h"
-  "allocator/partition_allocator/spin_lock.cc"
-  "allocator/partition_allocator/spin_lock.h"
   "at_exit.cc"
   "at_exit.h"
   "atomic_ref_count.h"
@@ -691,7 +686,7 @@ target_include_directories(base PUBLIC
   ${CTEST_INCLUDE_DIRS}
 )
 
-target_link_libraries(base PRIVATE double_conversion)
+target_link_libraries(base PRIVATE double_conversion partition_alloc)
 
 target_compile_features(base PUBLIC cxx_std_20)
 
@@ -711,12 +706,15 @@ if(WIN32)
     NACL_TC_REV
     NOMINMAX
     OS_WIN
-    UNICODE
     WCHAR_T_IS_UTF16
+  )
+
+  target_compile_definitions(base PRIVATE
+    UNICODE
     WIN32_LEAN_AND_MEAN
     # Must be coherent to Vcpkg triplet definitions.
-    WINVER=0x0602
-    _WIN32_WINNT=0x0602
+    #WINVER=0x0603
+    #_WIN32_WINNT=0x0603
   )
 
   target_link_libraries(base PUBLIC
@@ -734,13 +732,15 @@ if(WIN32)
   )
 
   target_compile_options(base PRIVATE
-    /wd4996 # no deprecated
     /wd4244 # 'conversion' conversion from 'type1' to 'type2', possible loss of data
-    /wd4838 # conversion from 'type_1' to 'type_2' requires a narrowing conversion
     /wd4312 # 'type cast' : conversion from 'type_1' to 'type_2' of greater size
+    /wd4838 # conversion from 'type_1' to 'type_2' requires a narrowing conversion
+    /wd4996 # no deprecated
   )
 
   target_compile_options(base PUBLIC
+    # Required for `EAT_CHECK_STREAM_PARAMS` used via public API.
+    /wd4003 # not enough actual parameters for macro 'identifier'
     /wd4067 # unexpected tokens following preprocessor directive - expected a newline
   )
 

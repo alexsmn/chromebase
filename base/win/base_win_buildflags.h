@@ -1,1 +1,3 @@
-// Placeholder
+#pragma once
+
+#define BUILDFLAG_INTERNAL_SINGLE_MODULE_MODE_HANDLE_VERIFIER() (!defined(NDEBUG))

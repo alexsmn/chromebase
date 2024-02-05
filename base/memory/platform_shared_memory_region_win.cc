@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "base/allocator/partition_allocator/page_allocator.h"
+#include "base/allocator/partition_allocator/src/partition_alloc/page_allocator.h"
 #include "base/bits.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/histogram_macros.h"
@@ -229,7 +229,7 @@ bool PlatformSharedMemoryRegion::MapAt(off_t offset,
         static_cast<uint64_t>(offset) >> 32, static_cast<DWORD>(offset), size);
     if (*memory)
       break;
-    ReleaseReservation();
+    partition_alloc::ReleaseReservation();
   }
   if (!*memory) {
     DPLOG(ERROR) << "Failed executing MapViewOfFile";
@@ -282,9 +282,9 @@ PlatformSharedMemoryRegion PlatformSharedMemoryRegion::Create(Mode mode,
   // order to be able to enforce read-only.
   uint64_t rand_values[4];
   RandBytes(&rand_values, sizeof(rand_values));
-  string16 name = ASCIIToUTF16(StringPrintf("CrSharedMem_%016llx%016llx%016llx%016llx",
-                                     rand_values[0], rand_values[1],
-                                     rand_values[2], rand_values[3]));
+  string16 name = ASCIIToUTF16(
+      StringPrintf("CrSharedMem_%016llx%016llx%016llx%016llx", rand_values[0],
+                   rand_values[1], rand_values[2], rand_values[3]));
 
   SECURITY_ATTRIBUTES sa = {sizeof(sa), &sd, FALSE};
   // Ask for the file mapping with reduced permisions to avoid passing the

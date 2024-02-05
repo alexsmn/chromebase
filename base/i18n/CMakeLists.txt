@@ -31,7 +31,17 @@ set(base_i18n_sources
 
 add_library(base_i18n ${base_i18n_sources})
 
-target_compile_definitions(base_i18n PRIVATE -DBASE_I18N_IMPLEMENTATION)
+target_compile_definitions(base_i18n PRIVATE
+  DBASE_I18N_IMPLEMENTATION
+)
+
+if(WIN32)
+  target_compile_definitions(base_i18n PRIVATE
+    NOMINMAX
+    UNICODE
+    WIN32_LEAN_AND_MEAN
+  )
+endif()
 
 if(BUILD_SHARED_LIBS)
   target_compile_definitions(base_i18n PUBLIC -DCOMPONENT_BUILD)

@@ -1,4 +1,13 @@
 #pragma once
 
-// #define BUILDFLAG(x) !defined(NDEBUG)
-#define BUILDFLAG(x) 0
+#include "build/os_buildflags.h"
+
+#define BUILDFLAG_INTERNAL_EXPENSIVE_DCHECKS_ARE_ON() !defined(NDEBUG)
+#define BUILDFLAG_INTERNAL_ENABLE_LOCATION_SOURCE() !defined(NDEBUG)
+
+// TODO: Depends on Abseil.
+#define BUILDFLAG_INTERNAL_CAN_UNWIND_WITH_FRAME_POINTERS() 0
+
+#define BUILDFLAG_INTERNAL_CAN_UNWIND_WITH_CFI_TABLE() 0
+
+#define BUILDFLAG_INTERNAL_ENABLE_PROFILING() !defined(NDEBUG)

@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "base/allocator/partition_allocator/page_allocator.h"
+#include "base/allocator/partition_allocator/src/partition_alloc/page_allocator.h"
 #include "base/logging.h"
 #include "base/memory/shared_memory_tracker.h"
 #include "base/metrics/histogram_functions.h"
@@ -321,7 +321,7 @@ bool SharedMemory::MapAt(off_t offset, size_t bytes) {
         static_cast<uint64_t>(offset) >> 32, static_cast<DWORD>(offset), bytes);
     if (memory_)
       break;
-    ReleaseReservation();
+    partition_alloc::ReleaseReservation();
   }
   if (!memory_) {
     DPLOG(ERROR) << "Failed executing MapViewOfFile";

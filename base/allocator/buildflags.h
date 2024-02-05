@@ -1,3 +1,3 @@
 #pragma once
 
-#define BUILDFLAG(x) 0
+#include "build/os_buildflags.h"

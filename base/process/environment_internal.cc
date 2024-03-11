@@ -12,6 +12,8 @@
 
 #include <vector>
 
+#include "base/check_op.h"
+
 namespace base {
 namespace internal {
 

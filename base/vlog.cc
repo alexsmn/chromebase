@@ -96,7 +96,7 @@ base::StringPiece GetModule(const base::StringPiece& file) {
   module = module.substr(0, extension_start);
   static const char kInlSuffix[] = "-inl";
   static const int kInlSuffixLen = arraysize(kInlSuffix) - 1;
-  if (EndsWith(module, kInlSuffix))
+  if (base::EndsWith(module, kInlSuffix))
     module.remove_suffix(kInlSuffixLen);
   return module;
 }

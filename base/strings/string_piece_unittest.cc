@@ -1,10 +1,11 @@
-// Copyright (c) 2012 The Chromium Authors. All rights reserved.
+// Copyright 2012 The Chromium Authors
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
 #include <stddef.h>
 
 #include <string>
+#include <string_view>
 
 #include "base/strings/string_piece.h"
 #include "base/strings/utf_string_conversions.h"
@@ -128,7 +129,7 @@ TYPED_TEST(CommonStringPieceTest, CheckComparisonOperators) {
     CMP_Y(==, x, y);
     for (int j = 0; j < i; j++) {
       std::string z = x;
-      z[j] = 'b';       // Differs in position 'j'
+      z[j] = 'b';  // Differs in position 'j'
       CMP_N(==, x, z);
     }
   }
@@ -430,9 +431,9 @@ TYPED_TEST(CommonStringPieceTest, CheckFind) {
   std::basic_string<TypeParam> fifty_six(TestFixture::as_string("56"));
   Piece i(fifty_six);
   ASSERT_EQ(h.find_last_of(a), Piece::npos);
-  ASSERT_EQ(g.find_last_of(a), g.size()-1);
+  ASSERT_EQ(g.find_last_of(a), g.size() - 1);
   ASSERT_EQ(a.find_last_of(b), 2U);
-  ASSERT_EQ(a.find_last_of(c), a.size()-1);
+  ASSERT_EQ(a.find_last_of(c), a.size() - 1);
   ASSERT_EQ(f.find_last_of(i), 6U);
   ASSERT_EQ(a.find_last_of('a'), 0U);
   ASSERT_EQ(a.find_last_of('b'), 1U);
@@ -463,7 +464,7 @@ TYPED_TEST(CommonStringPieceTest, CheckFind) {
   ASSERT_EQ(d.find_last_of(f, 4), Piece::npos);
   ASSERT_EQ(e.find_last_of(f, 4), Piece::npos);
 
-  ASSERT_EQ(a.find_last_not_of(b), a.size()-1);
+  ASSERT_EQ(a.find_last_not_of(b), a.size() - 1);
   ASSERT_EQ(a.find_last_not_of(c), 22U);
   ASSERT_EQ(b.find_last_not_of(a), Piece::npos);
   ASSERT_EQ(b.find_last_not_of(b), Piece::npos);
@@ -472,8 +473,8 @@ TYPED_TEST(CommonStringPieceTest, CheckFind) {
   ASSERT_EQ(a.find_last_not_of(b, 3), 3U);
   ASSERT_EQ(a.find_last_not_of(b, 2), Piece::npos);
   // empty string nonsense
-  ASSERT_EQ(f.find_last_not_of(d), f.size()-1);
-  ASSERT_EQ(f.find_last_not_of(e), f.size()-1);
+  ASSERT_EQ(f.find_last_not_of(d), f.size() - 1);
+  ASSERT_EQ(f.find_last_not_of(e), f.size() - 1);
   ASSERT_EQ(f.find_last_not_of(d, 4), 4U);
   ASSERT_EQ(f.find_last_not_of(e, 4), 4U);
   ASSERT_EQ(d.find_last_not_of(d), Piece::npos);
@@ -517,7 +518,7 @@ TYPED_TEST(CommonStringPieceTest, CheckCustom) {
   std::basic_string<TypeParam> s1(TestFixture::as_string("123"));
   s1 += static_cast<TypeParam>('\0');
   s1 += TestFixture::as_string("456");
-  BasicStringPiece<TypeParam> b(s1);
+  [[maybe_unused]] BasicStringPiece<TypeParam> b(s1);
   BasicStringPiece<TypeParam> e;
   std::basic_string<TypeParam> s2;
 
@@ -564,7 +565,7 @@ TEST(StringPieceTest, CheckCustom) {
   std::string s1("123");
   s1 += '\0';
   s1 += "456";
-  StringPiece b(s1);
+  [[maybe_unused]] StringPiece b(s1);
   StringPiece e;
   std::string s2;
 
@@ -718,6 +719,11 @@ TEST(StringPieceTest, OutOfBoundsDeath) {
     StringPiece piece;
     ASSERT_DEATH_IF_SUPPORTED(piece.substr(1), "");
   }
+}
+
+TEST(StringPieceTest, InvalidLengthDeath) {
+  int length = -1;
+  ASSERT_DEATH_IF_SUPPORTED({ StringPiece piece("hello", length); }, "");
 }
 
 TEST(StringPieceTest, ConstexprData) {
@@ -886,6 +892,21 @@ TEST(StringPieceTest, Find) {
   static_assert(foobar.find_last_not_of('a', 4) == 3, "");
   static_assert(foobar.find_last_not_of("ox", 2, 2) == 0, "");
   static_assert(foobar.find_last_not_of("ox", 2) == 0, "");
+}
+
+// Test that `base::StringPiece` and `std::string_view` are interoperable.
+TEST(StringPieceTest, StringPieceToStringView) {
+  constexpr StringPiece kPiece = "foo";
+  constexpr std::string_view kView = kPiece;
+  static_assert(kPiece.data() == kView.data());
+  static_assert(kPiece.size() == kView.size());
+}
+
+TEST(StringPieceTest, StringViewToStringPiece) {
+  constexpr std::string_view kView = "bar";
+  constexpr StringPiece kPiece = kView;
+  static_assert(kView.data() == kPiece.data());
+  static_assert(kView.size() == kPiece.size());
 }
 
 }  // namespace base

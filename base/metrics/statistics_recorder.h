@@ -223,8 +223,7 @@ class BASE_EXPORT StatisticsRecorder {
  private:
   typedef std::vector<WeakPtr<HistogramProvider>> HistogramProviders;
 
-  typedef std::unordered_map<StringPiece, HistogramBase*, StringPieceHash>
-      HistogramMap;
+  typedef std::unordered_map<StringPiece, HistogramBase*> HistogramMap;
 
   // We keep a map of callbacks to histograms, so that as histograms are
   // created, we can set the callback properly.

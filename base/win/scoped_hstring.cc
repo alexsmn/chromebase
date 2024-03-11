@@ -92,7 +92,7 @@ ScopedHString::ScopedHString(HSTRING hstr) : ScopedGeneric(hstr) {
 }
 
 // static
-ScopedHString ScopedHString::Create(WStringPiece str) {
+ScopedHString ScopedHString::Create(std::wstring_view str) {
   DCHECK(g_load_succeeded);
   HSTRING hstr;
   HRESULT hr = base::WindowsCreateString(
@@ -130,10 +130,10 @@ bool ScopedHString::ResolveCoreWinRTStringDelayload() {
   return load_succeeded;
 }
 
-WStringPiece ScopedHString::Get() const {
+std::wstring_view ScopedHString::Get() const {
   UINT32 length = 0;
   const wchar_t* buffer = base::WindowsGetStringRawBuffer(get(), &length);
-  return WStringPiece(buffer, length);
+  return std::wstring_view(buffer, length);
 }
 
 std::string ScopedHString::GetAsUTF8() const {

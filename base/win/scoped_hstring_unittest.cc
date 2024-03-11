@@ -34,7 +34,7 @@ TEST(ScopedHStringTest, Init) {
   ScopedHString hstring = ScopedHString::Create(kTestString1);
   std::string buffer = hstring.GetAsUTF8();
   EXPECT_EQ(kTestString1, UTF8ToWide(buffer));
-  WStringPiece contents = hstring.Get();
+  std::wstring_view contents = hstring.Get();
   EXPECT_EQ(kTestString1, contents);
 
   hstring.reset();

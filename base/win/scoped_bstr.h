@@ -6,6 +6,7 @@
 #define BASE_WIN_SCOPED_BSTR_H_
 
 #include <windows.h>
+
 #include <oleauto.h>
 #include <stddef.h>
 
@@ -21,14 +22,13 @@ namespace win {
 // The class interface is based on unique_ptr.
 class BASE_EXPORT ScopedBstr {
  public:
-  ScopedBstr() : bstr_(NULL) {
-  }
+  ScopedBstr() : bstr_(NULL) {}
 
   // Constructor to create a new BSTR.
   //
   // NOTE: Do not pass a BSTR to this constructor expecting ownership to
   // be transferred - even though it compiles! ;-)
-  explicit ScopedBstr(WStringPiece non_bstr);
+  explicit ScopedBstr(std::wstring_view non_bstr);
   ~ScopedBstr();
 
   // Give ScopedBstr ownership over an already allocated BSTR or NULL.
@@ -44,7 +44,7 @@ class BASE_EXPORT ScopedBstr {
   // ScopedBstr instance, call |reset| instead.
   //
   // Returns a pointer to the new BSTR.
-  BSTR Allocate(WStringPiece str);
+  BSTR Allocate(std::wstring_view str);
 
   // Allocates a new BSTR with the specified number of bytes.
   // Returns a pointer to the new BSTR.
@@ -78,9 +78,7 @@ class BASE_EXPORT ScopedBstr {
   // Returns the number of bytes allocated for the BSTR.
   size_t ByteLength() const;
 
-  operator BSTR() const {
-    return bstr_;
-  }
+  operator BSTR() const { return bstr_; }
 
  protected:
   BSTR bstr_;

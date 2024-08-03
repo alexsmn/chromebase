@@ -1,6 +1,8 @@
 add_library(base_test STATIC)
 
 target_sources(base_test PRIVATE
+  "simple_test_clock.cc"
+  "simple_test_clock.h"
   "scoped_mock_clock_override.cc"
   "scoped_mock_clock_override.h"
   "scoped_path_override.cc"
@@ -12,3 +14,4 @@ target_sources(base_test PRIVATE
 )
 
 target_link_libraries(base_test PUBLIC base)
+add_library(ChromiumBase::test ALIAS base_test)

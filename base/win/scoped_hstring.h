@@ -6,6 +6,7 @@
 #define BASE_WIN_SCOPED_HSTRING_H_
 
 #include <hstring.h>
+#include <string>
 
 #include "base/base_export.h"
 #include "base/compiler_specific.h"

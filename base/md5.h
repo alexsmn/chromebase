@@ -7,6 +7,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string>
 
 #include "base/base_export.h"
 #include "base/strings/string_piece.h"

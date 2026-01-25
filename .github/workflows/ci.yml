@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 jobs:
-  build-windows:
+  build-windows-x86:
     runs-on: windows-latest
     env:
       VCPKG_DEFAULT_TRIPLET: x86-windows
@@ -32,28 +32,49 @@ jobs:
       - name: Build
         run: cmake --build build --config Release
 
-  build-linux:
-    runs-on: ubuntu-24.04
+  build-windows-x64:
+    runs-on: windows-latest
     env:
-      CFLAGS: -m32
-      CXXFLAGS: -m32
+      VCPKG_DEFAULT_TRIPLET: x64-windows
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup vcpkg
+        shell: bash
+        run: |
+          git clone https://github.com/microsoft/vcpkg.git $HOME/vcpkg
+          $HOME/vcpkg/bootstrap-vcpkg.sh
+          echo "VCPKG_ROOT=$HOME/vcpkg" >> $GITHUB_ENV
+
+      - name: Install dependencies
+        shell: bash
+        run: $HOME/vcpkg/vcpkg install gtest:x64-windows icu:x64-windows
+
+      - name: Configure CMake
+        shell: bash
+        run: cmake -B build -S . "-DCMAKE_TOOLCHAIN_FILE=$HOME/vcpkg/scripts/buildsystems/vcpkg.cmake" -A x64
+
+      - name: Build
+        run: cmake --build build --config Release
+
+  build-linux-x64:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
         run: |
-          sudo dpkg --add-architecture i386
           sudo apt-get update
-          sudo apt-get install -y g++-multilib libgtest-dev:i386 libgmock-dev:i386 libicu-dev:i386 libevent-dev:i386 ninja-build
+          sudo apt-get install -y libgtest-dev libgmock-dev libicu-dev libevent-dev ninja-build
 
-      - name: Build and install GTest (32-bit)
+      - name: Build and install GTest
         run: |
-          sudo cmake -S /usr/src/googletest -B /tmp/gtest-build -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_FLAGS=-m32
+          sudo cmake -S /usr/src/googletest -B /tmp/gtest-build -DCMAKE_BUILD_TYPE=Release
           sudo cmake --build /tmp/gtest-build
           sudo cmake --install /tmp/gtest-build
 
       - name: Configure CMake
-        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -G Ninja -DCMAKE_C_FLAGS=-m32 -DCMAKE_CXX_FLAGS=-m32
+        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -G Ninja
 
       - name: Build
         run: cmake --build build

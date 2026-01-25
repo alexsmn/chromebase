@@ -9,32 +9,40 @@ on:
 jobs:
   build-windows:
     runs-on: windows-latest
+    env:
+      VCPKG_DEFAULT_TRIPLET: x86-windows
     steps:
       - uses: actions/checkout@v4
 
       - name: Setup vcpkg
         uses: lukka/run-vcpkg@v11
         with:
-          vcpkgGitCommitId: '01f602195983451bc83e72f4214af2cbc495aa94'
+          vcpkgGitCommitId: 'c82f74667287d3dc386bce81e44964370c91a289'
+          runVcpkgInstall: false
 
       - name: Install dependencies
-        run: vcpkg install gtest icu --triplet x86-windows
+        run: ${{ github.workspace }}/vcpkg/vcpkg install gtest icu
 
       - name: Configure CMake
-        run: cmake -B build -S . --toolchain "${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake" -A Win32
+        run: cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake" -A Win32
 
       - name: Build
         run: cmake --build build --config Release
 
   build-linux:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
 
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtest-dev libicu-dev libevent-dev
+          sudo apt-get install -y libgtest-dev libicu-dev libevent-dev cmake
+          # Build GTest from source (Ubuntu only provides sources)
+          cd /usr/src/gtest
+          sudo cmake .
+          sudo make
+          sudo cp lib/*.a /usr/lib/
 
       - name: Configure CMake
         run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Release

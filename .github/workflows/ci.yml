@@ -20,12 +20,10 @@ jobs:
           vcpkgGitCommitId: 'c82f74667287d3dc386bce81e44964370c91a289'
 
       - name: Install dependencies
-        shell: pwsh
-        run: |
-          & "$env:VCPKG_ROOT/vcpkg" install gtest:x86-windows icu:x86-windows
+        run: ${{ env.VCPKG_ROOT }}/vcpkg install gtest:x86-windows icu:x86-windows
 
       - name: Configure CMake
-        run: cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -A Win32
+        run: cmake -B build -S . "-DCMAKE_TOOLCHAIN_FILE=${{ env.VCPKG_ROOT }}/scripts/buildsystems/vcpkg.cmake" -A Win32
 
       - name: Build
         run: cmake --build build --config Release
@@ -38,17 +36,16 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtest-dev libgmock-dev libicu-dev libevent-dev cmake
+          sudo apt-get install -y libgtest-dev libgmock-dev libicu-dev libevent-dev ninja-build
 
       - name: Build and install GTest
         run: |
-          cd /usr/src/googletest
-          sudo cmake -B build
-          sudo cmake --build build
-          sudo cmake --install build --prefix /usr/local
+          sudo cmake -S /usr/src/googletest -B /tmp/gtest-build -DCMAKE_BUILD_TYPE=Release
+          sudo cmake --build /tmp/gtest-build
+          sudo cmake --install /tmp/gtest-build
 
       - name: Configure CMake
-        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Release
+        run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Release -G Ninja
 
       - name: Build
         run: cmake --build build

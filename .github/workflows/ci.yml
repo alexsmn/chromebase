@@ -21,7 +21,7 @@ jobs:
 
       - name: Install dependencies
         shell: bash
-        run: "$VCPKG_ROOT/vcpkg" install gtest:x86-windows icu:x86-windows
+        run: $VCPKG_ROOT/vcpkg install gtest:x86-windows icu:x86-windows
 
       - name: Configure CMake
         shell: bash

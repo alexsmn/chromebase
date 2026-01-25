@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   pull_request:
-    branches: [main, master]
+    branches: [main]
 
 jobs:
   build-windows:
@@ -18,13 +18,14 @@ jobs:
         uses: lukka/run-vcpkg@v11
         with:
           vcpkgGitCommitId: 'c82f74667287d3dc386bce81e44964370c91a289'
-          runVcpkgInstall: false
 
       - name: Install dependencies
-        run: ${{ github.workspace }}/vcpkg/vcpkg install gtest icu
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_ROOT/vcpkg" install gtest:x86-windows icu:x86-windows
 
       - name: Configure CMake
-        run: cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE="${{ github.workspace }}/vcpkg/scripts/buildsystems/vcpkg.cmake" -A Win32
+        run: cmake -B build -S . -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -A Win32
 
       - name: Build
         run: cmake --build build --config Release
@@ -37,12 +38,14 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libgtest-dev libicu-dev libevent-dev cmake
-          # Build GTest from source (Ubuntu only provides sources)
-          cd /usr/src/gtest
-          sudo cmake .
-          sudo make
-          sudo cp lib/*.a /usr/lib/
+          sudo apt-get install -y libgtest-dev libgmock-dev libicu-dev libevent-dev cmake
+
+      - name: Build and install GTest
+        run: |
+          cd /usr/src/googletest
+          sudo cmake -B build
+          sudo cmake --build build
+          sudo cmake --install build --prefix /usr/local
 
       - name: Configure CMake
         run: cmake -B build -S . -DCMAKE_BUILD_TYPE=Release

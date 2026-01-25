@@ -263,7 +263,7 @@ std::wstring UTF16ToWide(StringPiece16 utf16) {
 #elif defined(WCHAR_T_IS_UTF32)
 
 bool WideToUTF16(const wchar_t* src, size_t src_len, std::u16string* output) {
-  return UTFConversion(base::std::wstring_view(src, src_len), output);
+  return UTFConversion(std::wstring_view(src, src_len), output);
 }
 
 std::u16string WideToUTF16(std::wstring_view wide) {

@@ -1,2 +1,4 @@
 /cmake
+/build
 settings.local.json
+CMakeUserPresets.json

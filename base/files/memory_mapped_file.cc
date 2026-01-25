@@ -119,7 +119,7 @@ void MemoryMappedFile::CalculateVMAlignedBoundaries(int64_t start,
                                                     size_t* aligned_size,
                                                     int32_t* offset) {
   // Sadly, on Windows, the mmap alignment is not just equal to the page size.
-  auto mask = SysInfo::VMAllocationGranularity() - 1;
+  auto mask = static_cast<int64_t>(SysInfo::VMAllocationGranularity()) - 1;
   DCHECK(IsValueInRangeForNumericType<int32_t>(mask));
   *offset = start & mask;
   *aligned_start = start & ~mask;

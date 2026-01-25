@@ -109,3 +109,7 @@ Uses Chromium C++ style (`.clang-format` configured). STL-like containers use `s
 **Windows:** `OS_WIN`, `COMPILER_MSVC`, `WCHAR_T_IS_UTF16`, `NOMINMAX`
 **Linux:** `OS_POSIX`, `OS_LINUX`, `WCHAR_T_IS_UTF32`
 **Architecture:** `ARCH_CPU_X86`, `ARCH_CPU_X86_64`, `ARCH_CPU_64_BITS`/`ARCH_CPU_32_BITS`
+
+## Workflow
+
+- Don't commit after each change. Batch related changes into logical commits.

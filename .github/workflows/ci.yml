@@ -20,10 +20,12 @@ jobs:
           vcpkgGitCommitId: 'c82f74667287d3dc386bce81e44964370c91a289'
 
       - name: Install dependencies
-        run: ${{ env.VCPKG_ROOT }}/vcpkg install gtest:x86-windows icu:x86-windows
+        shell: bash
+        run: "$VCPKG_ROOT/vcpkg" install gtest:x86-windows icu:x86-windows
 
       - name: Configure CMake
-        run: cmake -B build -S . "-DCMAKE_TOOLCHAIN_FILE=${{ env.VCPKG_ROOT }}/scripts/buildsystems/vcpkg.cmake" -A Win32
+        shell: bash
+        run: cmake -B build -S . "-DCMAKE_TOOLCHAIN_FILE=$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" -A Win32
 
       - name: Build
         run: cmake --build build --config Release
